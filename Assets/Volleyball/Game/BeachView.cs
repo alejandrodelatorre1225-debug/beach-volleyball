@@ -16,10 +16,9 @@ namespace Volleyball.Game
 
         public BeachView(Transform parent)
         {
-            Material sand = Materials.Lit(Color.white, 0f);
+            Material sand = Materials.Lit(Color.white, 0f, true);
             sand.mainTexture = Texture(Painter.Sand(), Painter.SandSize, Painter.SandSize, true, true);
             sand.SetTexture("_BumpMap", Texture(Painter.SandNormals(), Painter.SandSize, Painter.SandSize, false, true));
-            sand.EnableKeyword("_NORMALMAP");
             Show(parent, "Sand", Build(Volleyball.Beach.Terrain.Build()), sand, false);
 
             const int seaColors = 256;
@@ -104,14 +103,10 @@ namespace Volleyball.Game
 
         static void BuildSkyAndSun(Transform parent)
         {
-            Shader panorama = Shader.Find("Skybox/Panoramic");
-            if (panorama != null)
-            {
-                var direction = new System.Numerics.Vector3(SunDirection.x, SunDirection.y, SunDirection.z);
-                Texture2D picture = Texture(Painter.Sky(direction), Painter.SkyWidth, Painter.SkyHeight, true, false);
-                picture.wrapModeU = TextureWrapMode.Repeat;
-                RenderSettings.skybox = new Material(panorama) { mainTexture = picture };
-            }
+            var direction = new System.Numerics.Vector3(SunDirection.x, SunDirection.y, SunDirection.z);
+            Texture2D picture = Texture(Painter.Sky(direction), Painter.SkyWidth, Painter.SkyHeight, true, false);
+            picture.wrapModeU = TextureWrapMode.Repeat;
+            RenderSettings.skybox = Materials.Sky(picture);
 
             var horizon = new Color(Painter.HorizonColor.X, Painter.HorizonColor.Y, Painter.HorizonColor.Z);
             RenderSettings.fog = true;

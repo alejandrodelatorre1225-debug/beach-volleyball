@@ -6,7 +6,7 @@ namespace Volleyball.Core
     /// <summary>One person's controller, already turned into court directions.</summary>
     public struct PadState
     {
-        public Vector2 Stick;       // X is court right, Y is toward the other side, as team 0 sees it
+        public Vector2 Stick;       // X is court right, Y is up the screen, which is toward team 1's side
         public bool PassPressed;
         public bool AttackHeld;
         public bool Soft;
@@ -20,6 +20,7 @@ namespace Volleyball.Core
     /// Lets one person play both teammates, or stay as one of them.
     /// Playing both: control jumps to whoever should play the ball next.
     /// Staying as one: the computer plays the teammate, including its passes, sets, hits and serves.
+    /// With a friend on the same team, each person has their own HumanTeam and only drives one player.
     /// </summary>
     public class HumanTeam
     {
@@ -39,7 +40,7 @@ namespace Volleyball.Core
         /// <summary>True if the person chose to stay as one player for the whole match.</summary>
         public bool OnePlayer { get; set; }
         /// <summary>True while the computer is playing the teammate's touches.</summary>
-        public bool TeammatePlays => OnePlayer || stayThisRally;
+        public bool TeammatePlays => only != null || OnePlayer || stayThisRally;
         /// <summary>True while the person is loading a hit or serve.</summary>
         public bool Aiming => Active.IsLoadingAttack || Active.Pose == Pose.ServeLoad;
         /// <summary>Where a perfectly timed hit or serve would land.</summary>
@@ -48,20 +49,32 @@ namespace Volleyball.Core
         /// <summary>How hard the player runs to the ball when the stick is let go. 0 turns the help off.</summary>
         public float RunAssist = 0.85f;
 
-        public HumanTeam(Match match, int team, int seed)
+        readonly Player only;
+
+        /// <param name="only">The one player this person controls, when a friend controls the other. Leave out to play both.</param>
+        public HumanTeam(Match match, int team, int seed, Player only = null)
         {
+            this.only = only;
             this.match = match;
             this.team = team;
             for (int i = 0; i < 2; i++) helpers[i] = new ComputerPlayer(match, match.TeamPlayer(team, i), seed + i);
-            Active = match.TeamPlayer(team, 0);
+            Active = only ?? match.TeamPlayer(team, 0);
         }
 
-        /// <summary>Fills in the inputs for both players on this team.</summary>
+        /// <summary>Fills in the inputs for the players this person looks after.</summary>
         public void Apply(PadState pad, PlayerInput[] inputs)
         {
-            if (pad.ModePressed) OnePlayer = !OnePlayer;
-            ChooseActive(pad.SwitchPressed);
+            if (only == null)
+            {
+                if (pad.ModePressed) OnePlayer = !OnePlayer;
+                ChooseActive(pad.SwitchPressed);
+                inputs[match.Teammate(Active).Id] = ThinkForMate();
+            }
+            inputs[Active.Id] = Drive(pad);
+        }
 
+        PlayerInput ThinkForMate()
+        {
             Player mate = match.Teammate(Active);
             PlayerInput help = helpers[mate.Id % 2].Think();
             // The teammate always blocks alone. Unless the person is staying as one player, they make every other play.
@@ -71,8 +84,11 @@ namespace Volleyball.Core
                 help.PassPressed = false;
                 help.AttackHeld = false;
             }
-            inputs[mate.Id] = help;
+            return help;
+        }
 
+        PlayerInput Drive(PadState pad)
+        {
             bool stickUsed = pad.Stick.Length() > StickDeadZone;
             Vector2 stick = stickUsed ? pad.Stick : Vector2.Zero;
             bool aiming = Active.Pose == Pose.SetArmed;
@@ -84,7 +100,7 @@ namespace Volleyball.Core
             var aim = new Vector2(stick.X, stick.Y * forward);
             bool attackHeld = ChooseShot(pad, aim);
             AimSpot = match.Phase == Phase.Serving ? Match.AimPoint(team, aim) : Match.HitTarget(Active, Shot, aim);
-            inputs[Active.Id] = new PlayerInput
+            return new PlayerInput
             {
                 Move = move,
                 Aim = aim,

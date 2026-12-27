@@ -1,0 +1,7 @@
+{
+    "name": "Volleyball.Editor",
+    "rootNamespace": "Volleyball.Editor",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

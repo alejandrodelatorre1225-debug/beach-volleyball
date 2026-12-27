@@ -1,0 +1,98 @@
+namespace Volleyball.Screens
+{
+    public struct Tint
+    {
+        public float R, G, B, A;
+        public Tint(int rgb, float alpha = 1)
+        {
+            R = ((rgb >> 16) & 255) / 255f;
+            G = ((rgb >> 8) & 255) / 255f;
+            B = (rgb & 255) / 255f;
+            A = alpha;
+        }
+    }
+
+    public enum Align { Left, Center, Right }
+
+    /// <summary>Somewhere to draw on. Positions are in a 1920 by 1080 space with the origin at the top left.</summary>
+    public interface ISurface
+    {
+        void Box(float x, float y, float width, float height, float corner, Tint color);
+        void Text(string text, float x, float y, float width, float height, int size, bool bold, Align align, Tint color);
+        float Measure(string text, int size, bool bold);
+    }
+
+    public interface IScreen
+    {
+        void Draw(ISurface surface);
+    }
+
+    /// <summary>The colours and the menu buttons every screen shares.</summary>
+    static class Look
+    {
+        public static readonly Tint Backdrop = new Tint(0x07182B, 0.80f), Panel = new Tint(0x0E2740, 0.96f);
+        public static readonly Tint White = new Tint(0xFFFFFF), Soft = new Tint(0xA9BED3), Sun = new Tint(0xFFC83D);
+        public static readonly Tint Dark = new Tint(0x07182B), Idle = new Tint(0x1B3B5A);
+        public static readonly Tint Home = new Tint(0x2E7BF0), Away = new Tint(0xE5503C);
+
+        public static void Cover(ISurface surface, Tint color) => surface.Box(-2000, -2000, 5920, 5080, 0, color);
+
+        public static void Title(ISurface surface, string title, string below, float x, float y)
+        {
+            surface.Box(x, y, 64, 8, 4, Sun);
+            surface.Text(title, x, y + 19, 1200, 100, 84, true, Align.Left, White);
+            if (below != null) surface.Text(below, x, y + 122, 1200, 40, 28, false, Align.Left, Soft);
+        }
+
+        public static void Button(ISurface surface, string text, float x, float y, float width, float height, bool selected)
+        {
+            surface.Box(x, y, width, height, 14, selected ? Sun : Idle);
+            surface.Text(text, x + 28, y, width - 56, height, 32, true, Align.Left, selected ? Dark : White);
+        }
+
+        public static string ConfirmName(Device device) =>
+            device == Device.Keyboard ? "Enter" : device == Device.Xbox ? "A" : device == Device.PlayStation ? "Cross" : "Pass";
+        public static string BackName(Device device) =>
+            device == Device.Keyboard ? "Esc" : device == Device.Xbox ? "B" : device == Device.PlayStation ? "Circle" : "Soft";
+    }
+
+    /// <summary>A column of buttons that remembers which one is selected.</summary>
+    class ButtonColumn
+    {
+        readonly float x, top, width, height, gap;
+        public string[] Labels;
+        public int Selected;
+
+        public ButtonColumn(float x, float top, float width, float height, float gap, params string[] labels)
+        {
+            this.x = x;
+            this.top = top;
+            this.width = width;
+            this.height = height;
+            this.gap = gap;
+            Labels = labels;
+        }
+
+        public float Bottom => top + Labels.Length * (height + gap);
+        public void Move(int step) => Selected = (Selected + step + Labels.Length) % Labels.Length;
+
+        /// <summary>Selects the button under the mouse. Returns true if there is one.</summary>
+        public bool Point(float px, float py)
+        {
+            for (int i = 0; i < Labels.Length; i++)
+            {
+                float y = top + i * (height + gap);
+                if (px < x || px > x + width || py < y || py > y + height) continue;
+                Selected = i;
+                return true;
+            }
+            return false;
+        }
+
+        public void Draw(ISurface surface)
+        {
+            for (int i = 0; i < Labels.Length; i++)
+                Look.Button(surface, Labels[i], x, top + i * (height + gap), width, height, i == Selected);
+        }
+    }
+}

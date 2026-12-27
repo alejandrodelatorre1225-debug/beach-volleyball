@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Volleyball.Core
 {
-    public enum Phase { Serving, Rally, PointOver }
+    public enum Phase { Serving, Rally, PointOver, MatchOver }
     public enum Touch { Serve, Pass, Set, FreeBall, Spike, SoftShot, Block }
     public enum PointReason { LandedIn, Out }
 
@@ -60,6 +60,13 @@ namespace Volleyball.Core
 
         public event Action<TouchEvent> Touched;
         public event Action PointEnded;
+        public event Action MatchEnded;
+
+        public int PointsToWin { get; }
+        /// <summary>The team that has won, or -1 while the match is still going.</summary>
+        public int Winner { get; private set; } = -1;
+        /// <summary>True when the next point can win the match for either team.</summary>
+        public bool MatchPoint => PointsToWin > 0 && Winner < 0 && (WinsWith(0, 1) || WinsWith(1, 1));
 
         readonly Random random;
         readonly int[] nextServer = new int[2];
@@ -67,8 +74,10 @@ namespace Volleyball.Core
         bool crossedOutside;
 
         /// <param name="stats">Four players: two for team 0, then two for team 1.</param>
-        public Match(IReadOnlyList<PlayerStats> stats, int seed)
+        /// <param name="pointsToWin">Points a team needs, with a lead of two. 0 plays forever.</param>
+        public Match(IReadOnlyList<PlayerStats> stats, int seed, int pointsToWin = 0)
         {
+            PointsToWin = pointsToWin;
             if (stats.Count != 4) throw new ArgumentException("A 2v2 match needs four players.", nameof(stats));
             random = new Random(seed);
             Players = new Player[4];
@@ -138,7 +147,14 @@ namespace Volleyball.Core
                 case Phase.PointOver:
                     if (Ball.Position.Y > Ball.Radius) Ball.Step(dt);
                     if (Ball.Position.Y < Ball.Radius) Ball.Position.Y = Ball.Radius;
-                    if (phaseTimer > 2.2f) StartServe(PointWinner);
+                    if (phaseTimer <= 2.2f) break;
+                    if (Winner < 0)
+                    {
+                        StartServe(PointWinner);
+                        break;
+                    }
+                    Phase = Phase.MatchOver;
+                    MatchEnded?.Invoke();
                     break;
             }
 
@@ -585,12 +601,16 @@ namespace Volleyball.Core
             PointReason = good ? PointReason.LandedIn : PointReason.Out;
             PointWinner = good ? 1 - Court.TeamAt(Ball.Position.Z) : 1 - LastTouchTeam;
             Score[PointWinner]++;
+            if (PointsToWin > 0 && WinsWith(PointWinner, 0)) Winner = PointWinner;
             Ball.Velocity = Vector3.Zero;
             Phase = Phase.PointOver;
             phaseTimer = 0;
             foreach (Player p in Players) p.ClearActions();
             PointEnded?.Invoke();
         }
+
+        bool WinsWith(int team, int extra) =>
+            Score[team] + extra >= PointsToWin && Score[team] + extra - Score[1 - team] >= 2;
 
         void RecordTouch(Player p, Touch touch, string move, Grade grade, float error)
         {

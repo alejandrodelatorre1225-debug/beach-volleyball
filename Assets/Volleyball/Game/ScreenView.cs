@@ -4,8 +4,8 @@ using Volleyball.Screens;
 
 namespace Volleyball.Game
 {
-    /// <summary>Draws the pause screen with Unity's UI, and sizes it to fit any window.</summary>
-    public class PauseView : ISurface
+    /// <summary>Draws menus and the pause screen with Unity's UI, and sizes them to fit any window.</summary>
+    public class ScreenView : ISurface
     {
         const float Width = 1920, Height = 1080;
         const int SpriteCorner = 32;
@@ -16,9 +16,9 @@ namespace Volleyball.Game
         readonly Sprite rounded;
         readonly TextGenerator measurer = new TextGenerator();
 
-        public PauseView(Transform parent)
+        public ScreenView(Transform parent)
         {
-            canvas = new GameObject("Pause screen", typeof(Canvas), typeof(CanvasScaler));
+            canvas = new GameObject("Menus", typeof(Canvas), typeof(CanvasScaler));
             canvas.transform.SetParent(parent, false);
             var c = canvas.GetComponent<Canvas>();
             c.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -39,7 +39,7 @@ namespace Volleyball.Game
 
         public void Hide() => canvas.SetActive(false);
 
-        public void Show(PauseScreen screen)
+        public void Show(IScreen screen)
         {
             canvas.SetActive(true);
             for (int i = page.childCount - 1; i >= 0; i--)

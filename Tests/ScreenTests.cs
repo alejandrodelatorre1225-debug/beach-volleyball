@@ -49,9 +49,12 @@ static class ScreenTests
         check(!overlap && !outside, "pause screen text fits, for every controller");
         var menu = new PauseScreen();
         menu.MoveSelection(-1);
-        bool wraps = menu.Choose() == PauseChoice.Restart;
+        bool wraps = menu.Choose() == PauseChoice.Leave;
         check(wraps && menu.Point(300, 440) && menu.Choose() == PauseChoice.Resume, "menu selection wraps around and follows the mouse");
     }
+
+    public static string Page(Recorder recorder) =>
+        "<html><style>body{margin:0;width:1920px;height:1080px;overflow:hidden;background:url(a.png) center/cover;font-family:Arial,'Liberation Sans'}div{position:absolute;white-space:nowrap}</style>" + string.Join("\n", recorder.Html) + "</html>";
 
     public static void Save(string path, Device device)
     {
@@ -59,6 +62,6 @@ static class ScreenTests
         var screen = new PauseScreen { Score = "You 3, CPU 2" };
         screen.Open(device);
         screen.Draw(recorder);
-        File.WriteAllText(path, "<html><style>body{margin:0;width:1920px;height:1080px;overflow:hidden;background:url(a.png) center/cover;font-family:Arial,'Liberation Sans'}div{position:absolute;white-space:nowrap}</style>" + string.Join("\n", recorder.Html) + "</html>");
+        File.WriteAllText(path, Page(recorder));
     }
 }

@@ -3,108 +3,53 @@ using System.Collections.Generic;
 
 namespace Volleyball.Screens
 {
-    public struct Tint
-    {
-        public float R, G, B, A;
-        public Tint(int rgb, float alpha = 1)
-        {
-            R = ((rgb >> 16) & 255) / 255f;
-            G = ((rgb >> 8) & 255) / 255f;
-            B = (rgb & 255) / 255f;
-            A = alpha;
-        }
-    }
-
-    public enum Align { Left, Center, Right }
-
-    /// <summary>Somewhere to draw on. Positions are in a 1920 by 1080 space with the origin at the top left.</summary>
-    public interface ISurface
-    {
-        void Box(float x, float y, float width, float height, float corner, Tint color);
-        void Text(string text, float x, float y, float width, float height, int size, bool bold, Align align, Tint color);
-        float Measure(string text, int size, bool bold);
-    }
-
-    public enum PauseChoice { None, Resume, Restart, SwitchMode }
+    public enum PauseChoice { None, Resume, Restart, SwitchMode, Leave }
 
     /// <summary>The pause menu: what's on it, how to move around it, and how it's laid out.</summary>
-    public class PauseScreen
+    public class PauseScreen : IScreen
     {
-        static readonly Tint Backdrop = new Tint(0x07182B, 0.80f), Panel = new Tint(0x0E2740, 0.96f);
-        static readonly Tint White = new Tint(0xFFFFFF), Soft = new Tint(0xA9BED3), Sun = new Tint(0xFFC83D);
-        static readonly Tint Dark = new Tint(0x07182B), Idle = new Tint(0x1B3B5A), Key = new Tint(0xF2F6FA), KeyEdge = new Tint(0x8FA5BA);
+        const float MenuX = 130, MenuWidth = 430, ItemTop = 400;
 
-        const float MenuX = 130, MenuWidth = 430, ItemTop = 400, ItemHeight = 84, ItemGap = 18;
-        const float ListX = 650, ListWidth = 1140, ListTop = 90, ListHeight = 900;
+        readonly ButtonColumn buttons = new ButtonColumn(MenuX, ItemTop, MenuWidth, 84, 18);
+        PauseChoice[] items;
 
-        static readonly PauseChoice[] Items = { PauseChoice.Resume, PauseChoice.SwitchMode, PauseChoice.Restart };
+        public PauseScreen() => Open(Device.Keyboard);
 
-        public int Selected { get; private set; }
         public Device Device { get; private set; }
         public bool OnePlayer;
         public string Score = "";
 
-        public void Open(Device device)
+        /// <param name="canSwitch">True when one person plays both teammates, so they can choose to stay as one.</param>
+        public void Open(Device device, bool canSwitch = true)
         {
-            Selected = 0;
+            items = canSwitch
+                ? new[] { PauseChoice.Resume, PauseChoice.SwitchMode, PauseChoice.Restart, PauseChoice.Leave }
+                : new[] { PauseChoice.Resume, PauseChoice.Restart, PauseChoice.Leave };
+            buttons.Labels = Array.ConvertAll(items, Label);
+            buttons.Selected = 0;
             Device = device;
         }
 
-        public void MoveSelection(int step) => Selected = (Selected + step + Items.Length) % Items.Length;
-        public void ChangeDevice(int step) => Device = (Device)(((int)Device + step + 3) % 3);
-        public PauseChoice Choose() => Items[Selected];
+        public int Selected => buttons.Selected;
+        public void MoveSelection(int step) => buttons.Move(step);
+        public void ChangeDevice(int step) => Device = ControlsPanel.Next(Device, step);
+        public PauseChoice Choose() => items[buttons.Selected];
 
         /// <summary>Selects whatever the mouse is over. Returns true if that's a menu item.</summary>
-        public bool Point(float x, float y)
-        {
-            for (int i = 0; i < Items.Length; i++)
-            {
-                float top = ItemTop + i * (ItemHeight + ItemGap);
-                if (x < MenuX || x > MenuX + MenuWidth || y < top || y > top + ItemHeight) continue;
-                Selected = i;
-                return true;
-            }
-            return false;
-        }
+        public bool Point(float x, float y) => buttons.Point(x, y);
 
-        /// <summary>Returns the device tab under the mouse, or null.</summary>
-        public Device? TabAt(float x, float y)
-        {
-            for (int i = 0; i < 3; i++)
-                if (x >= TabX(i) && x <= TabX(i) + TabWidth && y >= ListTop + 28 && y <= ListTop + 80) return (Device)i;
-            return null;
-        }
-
+        public Device? TabAt(float x, float y) => ControlsPanel.TabAt(x, y);
         public void Show(Device device) => Device = device;
-
-        const float TabWidth = 170;
-        static float TabX(int i) => ListX + ListWidth - 40 - (3 - i) * (TabWidth + 10) + 10;
 
         public void Draw(ISurface surface)
         {
-            surface.Box(-2000, -2000, 5920, 5080, 0, Backdrop);
-            DrawMenu(surface);
-            DrawControls(surface);
-        }
-
-        void DrawMenu(ISurface surface)
-        {
-            surface.Box(MenuX, 196, 64, 8, 4, Sun);
-            surface.Text("Paused", MenuX, 215, MenuWidth, 100, 84, true, Align.Left, White);
-            surface.Text(Score, MenuX, 318, MenuWidth, 40, 28, false, Align.Left, Soft);
-
-            for (int i = 0; i < Items.Length; i++)
-            {
-                bool selected = i == Selected;
-                float top = ItemTop + i * (ItemHeight + ItemGap);
-                surface.Box(MenuX, top, MenuWidth, ItemHeight, 14, selected ? Sun : Idle);
-                surface.Text(Label(Items[i]), MenuX + 28, top, MenuWidth - 56, ItemHeight, 32, true, Align.Left, selected ? Dark : White);
-            }
-
-            string help = Device == Device.Keyboard ? "Enter to choose, Esc to resume"
-                : Device == Device.Xbox ? "A to choose, B to resume" : "Cross to choose, Circle to resume";
-            float below = ItemTop + Items.Length * (ItemHeight + ItemGap) + 10;
-            surface.Text(help, MenuX, below, MenuWidth, 34, 24, false, Align.Left, Soft);
+            Look.Cover(surface, Look.Backdrop);
+            Look.Title(surface, "Paused", Score, MenuX, 196);
+            buttons.Labels = Array.ConvertAll(items, Label);
+            buttons.Draw(surface);
+            string help = $"{Look.ConfirmName(Device)} to choose, {Look.BackName(Device)} to resume";
+            surface.Text(help, MenuX, buttons.Bottom + 10, MenuWidth, 34, 24, false, Align.Left, Look.Soft);
+            ControlsPanel.Draw(surface, Device);
         }
 
         string Label(PauseChoice choice)
@@ -113,32 +58,53 @@ namespace Volleyball.Screens
             {
                 case PauseChoice.Resume: return "Resume";
                 case PauseChoice.Restart: return "Restart match";
+                case PauseChoice.Leave: return "Leave match";
                 default: return OnePlayer ? "Playing: one player" : "Playing: both players";
             }
         }
+    }
 
-        void DrawControls(ISurface surface)
+    /// <summary>The list of controls, with a tab for each kind of controller.</summary>
+    static class ControlsPanel
+    {
+        const float ListX = 650, ListWidth = 1140, ListTop = 90, ListHeight = 900;
+        const float TabWidth = 170;
+        static readonly string[] Tabs = { "Keyboard", "Xbox", "PS5", "iPhone" };
+        static readonly Tint White = Look.White, Soft = Look.Soft, Key = new Tint(0xF2F6FA), KeyEdge = new Tint(0x8FA5BA);
+
+        static float TabX(int i) => ListX + ListWidth - 40 - (Tabs.Length - i) * (TabWidth + 10) + 10;
+
+        public static Device Next(Device device, int step) => (Device)(((int)device + step + Tabs.Length) % Tabs.Length);
+
+        /// <summary>Returns the device tab under the mouse, or null.</summary>
+        public static Device? TabAt(float x, float y)
         {
-            surface.Box(ListX, ListTop, ListWidth, ListHeight, 26, Panel);
+            for (int i = 0; i < Tabs.Length; i++)
+                if (x >= TabX(i) && x <= TabX(i) + TabWidth && y >= ListTop + 28 && y <= ListTop + 80) return (Device)i;
+            return null;
+        }
+
+        public static void Draw(ISurface surface, Device device)
+        {
+            surface.Box(ListX, ListTop, ListWidth, ListHeight, 26, Look.Panel);
             surface.Text("Controls", ListX + 40, ListTop + 24, 400, 60, 42, true, Align.Left, White);
-            string[] tabs = { "Keyboard", "Xbox", "PS5" };
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < Tabs.Length; i++)
             {
-                bool open = i == (int)Device;
-                surface.Box(TabX(i), ListTop + 28, TabWidth, 52, 26, open ? White : Idle);
-                surface.Text(tabs[i], TabX(i), ListTop + 28, TabWidth, 52, 24, true, Align.Center, open ? Dark : Soft);
+                bool open = i == (int)device;
+                surface.Box(TabX(i), ListTop + 28, TabWidth, 52, 26, open ? White : Look.Idle);
+                surface.Text(Tabs[i], TabX(i), ListTop + 28, TabWidth, 52, 24, true, Align.Center, open ? Look.Dark : Soft);
             }
 
             const float rowHeight = 51, titleHeight = 40, groupGap = 14;
             float y = ListTop + 100;
             foreach (ControlGroup group in ControlList.Groups)
             {
-                surface.Text(group.Title, ListX + 40, y, 500, titleHeight, 22, true, Align.Left, Sun);
+                surface.Text(group.Title, ListX + 40, y, 500, titleHeight, 22, true, Align.Left, Look.Sun);
                 y += titleHeight;
                 foreach (ControlRow row in group.Rows)
                 {
                     surface.Text(row.Action, ListX + 40, y, 280, rowHeight, 28, true, Align.Left, White);
-                    DrawButtons(surface, row.Buttons(Device), ListX + 330, y, rowHeight);
+                    DrawButtons(surface, row.Buttons(device), ListX + 330, y, rowHeight);
                     surface.Text(row.Note, ListX + 665, y, ListWidth - 695, rowHeight, 24, false, Align.Left, Soft);
                     y += rowHeight;
                 }
@@ -178,7 +144,11 @@ namespace Volleyball.Screens
                 case "Circle": return new Tint(0xC93434);
                 case "Square": return new Tint(0xB0418F);
                 case "Triangle": return new Tint(0x17845C);
-                default: return Dark;
+                case "Pass": return new Tint(0x2F62C9);
+                case "Hit": return new Tint(0xC93434);
+                case "Soft": return new Tint(0x17845C);
+                case "Dive": return new Tint(0x9A6A00);
+                default: return Look.Dark;
             }
         }
 

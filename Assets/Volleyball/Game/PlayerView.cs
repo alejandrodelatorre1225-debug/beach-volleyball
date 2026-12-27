@@ -1,87 +1,156 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using Volleyball.Core;
-using Joint = Volleyball.Core.Joint;
+using Bone = Volleyball.Core.Bone;
 
 namespace Volleyball.Game
 {
-    /// <summary>Draws a plain stand-in player. A real character model replaces this in step 4.</summary>
+    /// <summary>Draws one player: their 3D model in team colours, moved by the skeleton.</summary>
     public class PlayerView
     {
-        struct Bone
-        {
-            public Transform Shape;
-            public Joint From, To;
-            public float Thickness;
-        }
-
         readonly Player player;
-        readonly Skeleton skeleton = new Skeleton();
-        readonly Bone[] bones;
+        readonly Skeleton skeleton;
+        readonly Transform[] bones = new Transform[Skeleton.Count];
         readonly GameObject body;
-        readonly Transform head;
         readonly Transform marker;
+        readonly Material markerMaterial;
 
-        public PlayerView(Player player, Transform parent, Color shirt, Color skin)
+        public PlayerView(Player player, Transform parent, Color team)
         {
             this.player = player;
-            var root = new GameObject(player.Stats.Name).transform;
+            body = new GameObject(player.Stats.Name);
+            Transform root = body.transform;
             root.SetParent(parent, false);
-            body = root.gameObject;
-            Material shirtMaterial = Materials.Lit(shirt), skinMaterial = Materials.Lit(skin, 0.25f);
-            Material shorts = Materials.Lit(shirt * 0.45f);
 
-            bones = new[]
+            PlayerModel model = Models.Get(player.Stats.Name);
+            skeleton = new Skeleton(player.Stats.HeightMeters, model.Rest);
+            for (int i = 0; i < bones.Length; i++)
             {
-                Make(root, Joint.Pelvis, Joint.Neck, 0.32f, shirtMaterial),
-                Make(root, Joint.ShoulderL, Joint.ShoulderR, 0.17f, shirtMaterial),
-                Make(root, Joint.HipL, Joint.HipR, 0.22f, shorts),
-                Make(root, Joint.ShoulderL, Joint.ElbowL, 0.11f, skinMaterial),
-                Make(root, Joint.ElbowL, Joint.HandL, 0.09f, skinMaterial),
-                Make(root, Joint.ShoulderR, Joint.ElbowR, 0.11f, skinMaterial),
-                Make(root, Joint.ElbowR, Joint.HandR, 0.09f, skinMaterial),
-                Make(root, Joint.HipL, Joint.KneeL, 0.18f, shorts),
-                Make(root, Joint.KneeL, Joint.FootL, 0.12f, skinMaterial),
-                Make(root, Joint.HipR, Joint.KneeR, 0.18f, shorts),
-                Make(root, Joint.KneeR, Joint.FootR, 0.12f, skinMaterial),
-            };
-            head = Materials.Shape(PrimitiveType.Sphere, root, skinMaterial, "Head").transform;
-            head.localScale = new Vector3(0.21f, 0.27f, 0.23f);
+                bones[i] = new GameObject(((Bone)i).ToString()).transform;
+                bones[i].SetParent(root, false);
+            }
+            var skin = body.AddComponent<SkinnedMeshRenderer>();
+            skin.sharedMesh = Models.MeshOf(player.Stats.Name);
+            skin.bones = bones;
+            skin.rootBone = bones[(int)Bone.Pelvis];
+            skin.localBounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
+            skin.quality = SkinQuality.Bone4;
+            skin.sharedMaterial = Models.MaterialOf(player.Stats.Name, team);
 
-            GameObject disc = Materials.Shape(PrimitiveType.Cylinder, root, Materials.Unlit(new Color(1f, 0.85f, 0.1f)), "Marker");
-            disc.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            markerMaterial = Materials.Unlit(Color.white);
+            GameObject disc = Materials.Shape(PrimitiveType.Cylinder, root, markerMaterial, "Marker");
+            disc.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             marker = disc.transform;
             marker.localScale = new Vector3(0.75f, 0.006f, 0.75f);
         }
 
-        public void Update(Ball ball, bool active, float dt)
+        /// <param name="mark">The colour of the circle under the player, or nothing for no circle.</param>
+        public void Update(Ball ball, Color? mark, float dt)
         {
             skeleton.Update(player, ball.Position, dt);
-            foreach (Bone bone in bones)
+            for (int i = 0; i < bones.Length; i++)
             {
-                Vector3 a = At(bone.From), b = At(bone.To);
-                Vector3 along = b - a;
-                float length = along.magnitude;
-                bone.Shape.position = (a + b) / 2;
-                if (length > 0.001f) bone.Shape.rotation = Quaternion.FromToRotation(Vector3.up, along);
-                // Unity's capsule is 2 units tall and 1 wide.
-                bone.Shape.localScale = new Vector3(bone.Thickness, (length + bone.Thickness) / 2, bone.Thickness);
+                System.Numerics.Quaternion q = skeleton.Rotations[i];
+                bones[i].SetPositionAndRotation(skeleton.Positions[i].ToUnity(), new Quaternion(q.X, q.Y, q.Z, q.W));
             }
-            head.position = At(Joint.Head);
-            head.rotation = Quaternion.LookRotation(new Vector3(skeleton.Facing.X, 0, skeleton.Facing.Y));
-            marker.gameObject.SetActive(active);
+            marker.gameObject.SetActive(mark.HasValue);
+            if (mark.HasValue) markerMaterial.color = mark.Value;
             marker.position = new Vector3(player.Position.X, 0.012f, player.Position.Z);
         }
 
-        public void Remove() => Object.Destroy(body);
+        public bool Visible { set => body.SetActive(value); }
 
-        Vector3 At(Joint joint) => skeleton.Joints[(int)joint].ToUnity();
-
-        static Bone Make(Transform root, Joint from, Joint to, float thickness, Material material) => new Bone
+        public void Remove()
         {
-            Shape = Materials.Shape(PrimitiveType.Capsule, root, material, from + " to " + to).transform,
-            From = from,
-            To = to,
-            Thickness = thickness
-        };
+            Object.Destroy(markerMaterial);
+            Object.Destroy(body);
+        }
+
+        /// <summary>Loads each model and texture once, however many matches are played.</summary>
+        static class Models
+        {
+            static readonly Dictionary<string, PlayerModel> models = new Dictionary<string, PlayerModel>();
+            static readonly Dictionary<string, Mesh> meshes = new Dictionary<string, Mesh>();
+            static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
+
+            // The Editor can keep these between plays, when what they point at is gone.
+            [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+            static void Forget()
+            {
+                models.Clear();
+                meshes.Clear();
+                materials.Clear();
+            }
+
+            public static PlayerModel Get(string id)
+            {
+                if (!models.TryGetValue(id, out PlayerModel model))
+                    models[id] = model = PlayerModel.Read(Resources.Load<TextAsset>("Players/" + id + "-model").bytes);
+                return model;
+            }
+
+            public static Mesh MeshOf(string id)
+            {
+                if (meshes.TryGetValue(id, out Mesh mesh)) return mesh;
+                PlayerModel model = Get(id);
+                int count = model.Points.Length;
+                Vector3[] points = new Vector3[count], normals = new Vector3[count];
+                var texture = new Vector2[count];
+                var pulls = new BoneWeight[count];
+                for (int i = 0; i < count; i++)
+                {
+                    points[i] = model.Points[i].ToUnity();
+                    normals[i] = model.Normals[i].ToUnity();
+                    texture[i] = new Vector2(model.TexturePoints[i].X, model.TexturePoints[i].Y);
+                    int k = i * 4;
+                    pulls[i] = new BoneWeight
+                    {
+                        boneIndex0 = model.Bones[k], boneIndex1 = model.Bones[k + 1], boneIndex2 = model.Bones[k + 2], boneIndex3 = model.Bones[k + 3],
+                        weight0 = model.Pull[k] / 255f, weight1 = model.Pull[k + 1] / 255f, weight2 = model.Pull[k + 2] / 255f, weight3 = model.Pull[k + 3] / 255f
+                    };
+                }
+                var unposed = new Matrix4x4[Skeleton.Count];
+                for (int i = 0; i < unposed.Length; i++) unposed[i] = Matrix4x4.Translate(-model.Rest[i].ToUnity());
+                mesh = new Mesh { name = id, vertices = points, normals = normals, uv = texture, boneWeights = pulls, bindposes = unposed };
+                mesh.SetTriangles(model.Triangles, 0);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                return meshes[id] = mesh;
+            }
+
+            public static Material MaterialOf(string id, Color team)
+            {
+                string key = id + ColorUtility.ToHtmlStringRGB(team);
+                if (materials.TryGetValue(key, out Material material)) return material;
+                material = Materials.Lit(Color.white, 0.28f);
+                material.mainTexture = Dressed(id, team);
+                return materials[key] = material;
+            }
+
+            /// <summary>The player's texture with the outfit coloured for their team.</summary>
+            static Texture2D Dressed(string id, Color team)
+            {
+                var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = id };
+                texture.LoadImage(Resources.Load<TextAsset>("Players/" + id + "-texture").bytes);
+                Color32[] pixels = texture.GetPixels32();
+                int width = texture.width, height = texture.height;
+                var colour = new System.Numerics.Vector3(team.r, team.g, team.b);
+                System.Numerics.Vector3 trim = System.Numerics.Vector3.One, dark = colour * 0.12f + new System.Numerics.Vector3(0.05f, 0.05f, 0.07f);
+                for (int y = (int)(PlayerModel.OutfitBottom * height); y < height; y++)
+                    for (int x = (int)(PlayerModel.OutfitLeft * width); x < width; x++)
+                    {
+                        Color32 p = pixels[y * width + x];
+                        System.Numerics.Vector3 c = PlayerModel.OutfitColor(new System.Numerics.Vector3(p.r, p.g, p.b) / 255, colour, trim, dark);
+                        pixels[y * width + x] = new Color(c.X, c.Y, c.Z);
+                    }
+                texture.SetPixels32(pixels);
+                texture.Apply(true);
+                texture.Compress(true);
+                texture.Apply(false, true);
+                texture.anisoLevel = 4;
+                return texture;
+            }
+        }
     }
 }
