@@ -12,7 +12,7 @@ namespace Volleyball.Game
     /// <summary>Menu presses from any controller, the keyboard or the mouse this frame.</summary>
     public struct MenuInput
     {
-        public bool Pause, Back, Confirm, Click;
+        public bool Pause, Back, Confirm, Click, Window;
         public int Vertical, Horizontal;
         public bool MouseMoved;
         public Vector2 Mouse;
@@ -174,7 +174,9 @@ namespace Volleyball.Game
             Device = Device.Keyboard;
             menu.Pause |= keys.escapeKey.wasPressedThisFrame || keys.pKey.wasPressedThisFrame;
             menu.Back |= keys.escapeKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame;
-            if (keys.enterKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame) Confirm(KeyboardId, source);
+            menu.Window |= keys.f11Key.wasPressedThisFrame;
+            // Alt and Enter together is Windows' own way to change full screen.
+            if (keys.enterKey.wasPressedThisFrame && !keys.altKey.isPressed || keys.spaceKey.wasPressedThisFrame) Confirm(KeyboardId, source);
             if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) menu.Vertical = -1;
             if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) menu.Vertical = 1;
             if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) menu.Horizontal = -1;

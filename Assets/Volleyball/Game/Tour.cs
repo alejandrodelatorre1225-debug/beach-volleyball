@@ -54,6 +54,21 @@ namespace Volleyball.Game
                 yield return Picture(folder, "match-" + i.ToString("00"));
             }
 
+            // The longest team name, a two-digit score and a window, to check that the scoreboard fits.
+            GameMode mode = setup.Mode;
+            var (home, away) = (match.Score[0], match.Score[1]);
+            setup.Mode = GameMode.Together;
+            (match.Score[0], match.Score[1]) = (10, 12);
+            yield return Picture(folder, "score-together");
+            int width = Screen.width, height = Screen.height;
+            Screen.SetResolution(900, 720, FullScreenMode.Windowed);
+            yield return new WaitForSeconds(1);
+            yield return Picture(folder, "score-narrow");
+            Screen.SetResolution(width, height, FullScreenMode.Windowed);
+            yield return new WaitForSeconds(1);
+            setup.Mode = mode;
+            (match.Score[0], match.Score[1]) = (home, away);
+
             Pause();
             yield return Picture(folder, "pause");
             Resume();
@@ -66,6 +81,17 @@ namespace Volleyball.Game
                 File.WriteAllBytes(Path.Combine(folder, "frame-" + i.ToString("0000") + ".jpg"), frame.EncodeToJPG(82));
                 Destroy(frame);
             }
+            Time.captureFramerate = 0;
+
+            // Try the full screen button both ways, and leave the game in full screen for next time.
+            foreach (string name in new[] { "full-screen", "window", "full-screen-again" })
+            {
+                ChangeWindow();
+                yield return new WaitForSeconds(1.5f);
+                report.AppendLine($"{name}: {Screen.width} x {Screen.height}, {Screen.fullScreenMode}");
+                yield return Picture(folder, name);
+            }
+            File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();
         }
 

@@ -25,15 +25,16 @@ namespace Volleyball.Screens
         public int ShownTeam => Math.Min(picked, 3) / 2;
 
         public event Action<MatchSetup> Started;
-        public event Action PhoneOpened, Quit;
+        public event Action PhoneOpened, WindowChanged, Quit;
 
         // Filled in by the game.
         public string PhoneAddress;
         public string PhoneProblem;
         public int PhonesConnected;
+        public bool FullScreen = true;
 
         readonly ButtonColumn title = new ButtonColumn(130, 330, 620, 80, 16,
-            "Play the computer", "Team up with a friend", "Play against a friend", "Use an iPhone as a controller", "Controls", "Quit");
+            "Play the computer", "Team up with a friend", "Play against a friend", "Use an iPhone as a controller", "Controls", Look.WindowLabel(true), "Quit");
         readonly ButtonColumn result = new ButtonColumn(130, 700, 430, 80, 16, "Play again", "Choose players", "Main menu");
         readonly ButtonColumn names;
         readonly int[] picks = new int[4];
@@ -187,6 +188,7 @@ namespace Volleyball.Screens
                     PhoneOpened?.Invoke();
                     break;
                 case 4: Page = MenuPage.Controls; break;
+                case 5: WindowChanged?.Invoke(); break;
                 default: Quit?.Invoke(); break;
             }
         }
@@ -260,6 +262,7 @@ namespace Volleyball.Screens
                 case MenuPage.Title:
                     surface.Box(-2000, -2000, 2880, 5080, 0, new Tint(0x07182B, 0.72f));
                     Look.Title(surface, "Beach Volleyball", null, 130, 150);
+                    title.Labels[5] = Look.WindowLabel(FullScreen);
                     title.Draw(surface);
                     Help(surface, 130, title.Bottom + 10, "to choose", null);
                     break;

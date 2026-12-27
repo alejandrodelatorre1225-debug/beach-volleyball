@@ -31,6 +31,13 @@ static class MenuTests
         check(waits && menu.Page == MenuPage.Pick && menu.People.Select(p => p.id).SequenceEqual(new[] { 5, 9 }), "two people join with their own controllers");
         for (int i = 0; i < 8; i++) menu.Back();
         check(menu.Page == MenuPage.Title, "back always leads to the title");
+        int windows = 0, quits = 0;
+        menu.WindowChanged += () => windows++; menu.Quit += () => quits++;
+        menu.OpenTitle();
+        var title = new Recorder(); menu.Draw(title);
+        int spot = title.Texts.FindIndex(t => t.text.StartsWith("Full screen"));
+        menu.Point(title.Texts[spot].x + 5, title.Texts[spot].y + 5); menu.Confirm(0, "A");
+        check(windows == 1 && quits == 0, "the title can change between full screen and a window");
 
         bool overlap = false, outside = false;
         foreach ((string name, GameMenu page) in Pages())

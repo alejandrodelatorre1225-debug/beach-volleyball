@@ -50,6 +50,7 @@ namespace Volleyball.Screens
             surface.Text(text, x + 28, y, width - 56, height, 32, true, Align.Left, selected ? Dark : White);
         }
 
+        public static string WindowLabel(bool fullScreen) => fullScreen ? "Full screen: on" : "Full screen: off";
         public static string ConfirmName(Device device) =>
             device == Device.Keyboard ? "Enter" : device == Device.Xbox ? "A" : device == Device.PlayStation ? "Cross" : "Pass";
         public static string BackName(Device device) =>

@@ -38,7 +38,8 @@ namespace Volleyball.Game
         public void Draw(Device device)
         {
             if (score == null) MakeStyles();
-            float unit = Screen.height / 720f;
+            // Sized to the window, and smaller in a narrow one so the corners stay clear of the score.
+            float unit = Mathf.Min(Screen.height / 720f, Screen.width / 1100f);
             score.fontSize = (int)(30 * unit);
             label.fontSize = (int)(18 * unit);
             popup.fontSize = (int)(22 * unit);
@@ -63,11 +64,16 @@ namespace Volleyball.Game
 
         void DrawScore(float unit)
         {
-            var box = new Rect(Screen.width / 2f - 190 * unit, 14 * unit, 380 * unit, 48 * unit);
+            // Both names get the width of the longer one, so the score stays in the middle.
+            float name = Mathf.Max(WidthOf(setup.HomeName, score), WidthOf(setup.AwayName, score)) + 40 * unit;
+            float points = WidthOf("88  -  88", score) + 8 * unit;
+            var box = new Rect(Screen.width / 2f - name - points / 2, 14 * unit, name * 2 + points, 48 * unit);
             Fill(box, new Color(0.04f, 0.07f, 0.13f, 0.8f));
             Fill(new Rect(box.x, box.y, 6 * unit, box.height), GameColors.Home);
             Fill(new Rect(box.xMax - 6 * unit, box.y, 6 * unit, box.height), GameColors.Away);
-            Shadowed(box, $"{setup.HomeName}   {match.Score[0]}  -  {match.Score[1]}   {setup.AwayName}", score, Color.white);
+            Shadowed(new Rect(box.x, box.y, name, box.height), setup.HomeName, score, Color.white);
+            Shadowed(new Rect(box.x + name, box.y, points, box.height), $"{match.Score[0]}  -  {match.Score[1]}", score, Color.white);
+            Shadowed(new Rect(box.xMax - name, box.y, name, box.height), setup.AwayName, score, Color.white);
 
             string message = null;
             if (match.Phase == Phase.PointOver)
@@ -76,7 +82,7 @@ namespace Volleyball.Game
                 message = Whose(match.ServingTeam) + " serve" + (match.MatchPoint ? "   MATCH POINT" : "");
             string note = setup.Mode != GameMode.Solo ? $"First to {match.PointsToWin}"
                 : people[0].TeammatePlays ? "You play one, CPU plays the other" : "You play both";
-            var tag = new Rect(16 * unit, 14 * unit, hint.CalcSize(new GUIContent(note)).x + 28 * unit, 34 * unit);
+            var tag = new Rect(16 * unit, 14 * unit, WidthOf(note, hint) + 28 * unit, 34 * unit);
             Fill(tag, new Color(0.04f, 0.07f, 0.13f, 0.8f));
             Fill(new Rect(tag.x, tag.y, 4 * unit, tag.height), GameColors.FirstPerson);
             Shadowed(new Rect(tag.x + 14 * unit, tag.y, tag.width, tag.height), note, hint, Color.white);
@@ -144,7 +150,7 @@ namespace Volleyball.Game
             Vector3 at = camera.WorldToScreenPoint(new Vector3(p.X, 0, p.Z));
             float fade = Mathf.Clamp01((1.1f - age) * 3);
             color.a = fade;
-            float width = popup.CalcSize(new GUIContent(text)).x + 28 * unit, height = 34 * unit;
+            float width = WidthOf(text, popup) + 28 * unit, height = 34 * unit;
             float left = Mathf.Clamp(at.x - width / 2, 8 * unit, Screen.width - width - 8 * unit);
             float top = Mathf.Min(Screen.height - at.y + 18 * unit, Screen.height - height - 8 * unit);
             var box = new Rect(left, top, width, height);
@@ -154,11 +160,14 @@ namespace Volleyball.Game
 
         void MakeStyles()
         {
-            score = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+            // Text stays on one line and is never cut off by its box.
+            score = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Overflow };
             label = new GUIStyle(score);
             popup = new GUIStyle(score);
-            hint = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft };
+            hint = new GUIStyle(score) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Normal };
         }
+
+        static float WidthOf(string text, GUIStyle style) => style.CalcSize(new GUIContent(text)).x;
 
         static void Fill(Rect rect, Color color)
         {

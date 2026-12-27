@@ -51,6 +51,9 @@ static class ScreenTests
         menu.MoveSelection(-1);
         bool wraps = menu.Choose() == PauseChoice.Leave;
         check(wraps && menu.Point(300, 440) && menu.Choose() == PauseChoice.Resume, "menu selection wraps around and follows the mouse");
+        menu.FullScreen = false;
+        var shown = new Recorder(); menu.Draw(shown);
+        check(shown.Texts.Any(t => t.text == "Full screen: off"), "the pause screen offers full screen or a window");
     }
 
     public static string Page(Recorder recorder) =>

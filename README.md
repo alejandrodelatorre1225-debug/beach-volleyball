@@ -42,6 +42,7 @@ The pause screen shows these for whichever controller you're using.
 | Switch player | Q | LB | L1 | Switch |
 | Play one or both teammates | T | D-pad up | D-pad up | On the pause screen |
 | Pause | Esc | Menu | Options | Pause |
+| Full screen or a window | F11 | On the pause screen | On the pause screen | On the pause screen |
 
 ## How it's built
 | Folder | What it does |

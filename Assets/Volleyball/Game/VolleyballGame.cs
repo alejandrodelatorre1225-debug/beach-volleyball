@@ -73,6 +73,7 @@ namespace Volleyball.Game
             menu.Started += StartMatch;
             menu.PhoneOpened += OpenPhones;
             menu.Quit += Quit;
+            menu.WindowChanged += ChangeWindow;
             controllers.Left += LoseController;
             OpenTitle();
             StartTourIfAsked();
@@ -173,6 +174,8 @@ namespace Volleyball.Game
         void Update()
         {
             MenuInput press = controllers.Read();
+            if (press.Window) ChangeWindow();
+            ShowWindowMode();
             switch (state)
             {
                 case State.Menu:
@@ -260,6 +263,23 @@ namespace Volleyball.Game
             if (state == State.Menu) screen.Show(menu);
             // Don't let the rally go on without someone.
             else if (state == State.Playing && people.Exists(p => p.Controller == id)) Pause();
+        }
+
+        /// <summary>Goes between full screen and a window that can be moved and resized. Unity remembers it for next time.</summary>
+        static void ChangeWindow()
+        {
+            int width = Display.main.systemWidth, height = Display.main.systemHeight;
+            if (Screen.fullScreen) Screen.SetResolution(width * 3 / 4, height * 3 / 4, FullScreenMode.Windowed);
+            else Screen.SetResolution(width, height, FullScreenMode.FullScreenWindow);
+        }
+
+        /// <summary>Keeps the full screen buttons right, however it was changed.</summary>
+        void ShowWindowMode()
+        {
+            if (menu.FullScreen == Screen.fullScreen && pause.FullScreen == Screen.fullScreen) return;
+            menu.FullScreen = pause.FullScreen = Screen.fullScreen;
+            if (state == State.Menu) screen.Show(menu);
+            else if (state == State.Paused) screen.Show(pause);
         }
 
         void Quit()
@@ -352,6 +372,9 @@ namespace Volleyball.Game
                         OpenTitle();
                         controllers.ClearPresses();
                         return;
+                    case PauseChoice.Window:
+                        ChangeWindow();
+                        break;
                     case PauseChoice.SwitchMode:
                         people[0].Team.OnePlayer = pause.OnePlayer = !pause.OnePlayer;
                         changed = true;
