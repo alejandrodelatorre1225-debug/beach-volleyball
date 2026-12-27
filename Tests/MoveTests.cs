@@ -29,7 +29,7 @@ static class MoveTests
         {
             match.Step(ai.Select(a => a.Think()).ToArray());
             camera.Update(match, Match.TickSeconds);
-            if (match.Phase != Phase.Rally) continue;
+            if (match.Phase != Phase.Rally && match.Phase != Phase.Serving) continue;
             ticks++;
             if (!Seen(match.Ball.Position)) ball++;
             if (match.Players.Any(p => p.Team == 0 && !Seen(p.Position))) feet++;

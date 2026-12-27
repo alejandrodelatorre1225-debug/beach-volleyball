@@ -4,6 +4,15 @@ A 2v2 beach volleyball game with timing-based controls, in the style of NBA 2K. 
 
 Play the computer, team up with a friend, or play against them. Use a PS5 controller, an Xbox controller, the keyboard or an iPhone.
 
+![A rally](docs/rally.webp)
+
+| | |
+|---|---|
+| ![Title screen](docs/title.jpg) | ![Choosing a player](docs/players.jpg) |
+| ![A block wins the point](docs/block.jpg) | ![The pause screen shows the controls](docs/controls.jpg) |
+
+These come from the finished Windows game playing itself. It runs at about 170 frames per second at 1280 x 720 on a laptop with Intel Iris Xe graphics.
+
 ## What's in it
 - **Timing decides everything.** Press or release in the green for a perfect pass, set, hit or serve. A bad one goes wide, short or into the net.
 - **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
@@ -48,6 +57,7 @@ The pause screen shows these for whichever controller you're using.
 - **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
 - **Ball flight is solved, not guessed.** Each touch works out the exact launch speed that clears the net and lands on the target. Timing and ratings then add the error.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
+- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 
 Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
