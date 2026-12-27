@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Volleyball.Core;
+using Volleyball.Screens;
 using Touch = Volleyball.Core.Touch;
 
 namespace Volleyball.Game
@@ -23,6 +24,9 @@ namespace Volleyball.Game
         Camera view;
         BeachView beach;
         Hud hud;
+        readonly PauseScreen pause = new PauseScreen();
+        PauseView pauseView;
+        bool paused;
         Sounds sounds;
         float owedTime, cameraX;
 
@@ -42,6 +46,7 @@ namespace Volleyball.Game
             BuildCamera();
             BuildBall();
             sounds = new Sounds(gameObject);
+            pauseView = new PauseView(transform);
             NewMatch();
         }
 
@@ -77,7 +82,17 @@ namespace Volleyball.Game
         void Update()
         {
             PadState state = pad.Read();
-            if (pad.RestartPressed) NewMatch();
+            MenuInput menu = pad.ReadMenu();
+            if (paused)
+            {
+                UpdatePause(menu);
+                return;
+            }
+            if (menu.Pause)
+            {
+                Pause();
+                return;
+            }
 
             owedTime = Mathf.Min(owedTime + Time.deltaTime, MaxTicksPerFrame * Match.TickSeconds);
             while (owedTime >= Match.TickSeconds)
@@ -91,16 +106,83 @@ namespace Volleyball.Game
             }
         }
 
+        void Pause()
+        {
+            paused = true;
+            pause.OnePlayer = human.OnePlayer;
+            pause.Score = $"You {match.Score[0]}, CPU {match.Score[1]}";
+            pause.Open(pad.Device);
+            pauseView.Show(pause);
+        }
+
+        void Resume()
+        {
+            paused = false;
+            owedTime = 0;
+            pad.ClearPresses();     // the button that closed the menu shouldn't also play the ball
+            pauseView.Hide();
+        }
+
+        void UpdatePause(MenuInput menu)
+        {
+            if (menu.Pause || menu.Back)
+            {
+                Resume();
+                return;
+            }
+            bool changed = menu.Vertical != 0 || menu.Horizontal != 0;
+            if (menu.Vertical != 0) pause.MoveSelection(menu.Vertical);
+            if (menu.Horizontal != 0) pause.ChangeDevice(menu.Horizontal);
+
+            bool confirm = menu.Confirm;
+            if (menu.MouseMoved || menu.Click)
+            {
+                Vector2 mouse = pauseView.ToPage(menu.Mouse);
+                int before = pause.Selected;
+                bool onItem = pause.Point(mouse.x, mouse.y);
+                changed |= before != pause.Selected;
+                if (menu.Click)
+                {
+                    confirm |= onItem;
+                    Device? tab = pause.TabAt(mouse.x, mouse.y);
+                    if (tab.HasValue)
+                    {
+                        pause.Show(tab.Value);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (confirm)
+            {
+                switch (pause.Choose())
+                {
+                    case PauseChoice.Resume:
+                        Resume();
+                        return;
+                    case PauseChoice.Restart:
+                        NewMatch();
+                        Resume();
+                        return;
+                    case PauseChoice.SwitchMode:
+                        human.OnePlayer = pause.OnePlayer = !pause.OnePlayer;
+                        changed = true;
+                        break;
+                }
+            }
+            if (changed) pauseView.Show(pause);
+        }
+
         void LateUpdate()
         {
             beach.Update(Time.time);
             foreach (Player p in match.Players)
-                views[p.Id].Update(match.Ball, p == human.Active, Time.deltaTime);
+                views[p.Id].Update(match.Ball, p == human.Active, paused ? 0 : Time.deltaTime);
 
             Vector3 at = match.Ball.Position.ToUnity();
             Vector3 speed = match.Ball.Velocity.ToUnity();
             ball.position = at;
-            ball.Rotate(new Vector3(speed.z, 0, -speed.x) * (40 * Time.deltaTime), Space.World);
+            if (!paused) ball.Rotate(new Vector3(speed.z, 0, -speed.x) * (40 * Time.deltaTime), Space.World);
             ballShadow.position = new Vector3(at.x, 0.014f, at.z);
 
             float t = match.Ball.TimeToFallTo(Ball.Radius);
@@ -127,7 +209,10 @@ namespace Volleyball.Game
             view.transform.LookAt(new Vector3(cameraX * 0.7f, 1.3f, -0.5f));
         }
 
-        void OnGUI() => hud.Draw(pad.UsingKeyboard);
+        void OnGUI()
+        {
+            if (!paused) hud.Draw(pad.Device);
+        }
 
         void BuildCamera()
         {

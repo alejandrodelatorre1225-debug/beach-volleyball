@@ -6,7 +6,7 @@ namespace Volleyball.Beach
     /// <summary>The water surface. Rows are close together at the shore, where the waves are easy to see.</summary>
     public class Sea
     {
-        const int Columns = 90, Rows = 46;
+        const int Columns = 56, Rows = 40;
         const float HalfWidth = 420f, Length = 460f, Level = -0.55f;
 
         public readonly MeshData Surface = new MeshData();
@@ -15,7 +15,7 @@ namespace Volleyball.Beach
         public readonly Vector3[] Normals = new Vector3[(Columns + 1) * (Rows + 1)];
         public readonly Vector3[] FoamPoints;
 
-        const int FoamLines = 3, FoamColumns = 110;
+        const int FoamLines = 3, FoamColumns = 72;
 
         public Sea()
         {
@@ -52,12 +52,18 @@ namespace Volleyball.Beach
             Move(0);
         }
 
-        static float Wave(float x, float z, float time)
+        /// <summary>Wave height, plus how steeply it rises along x and z.</summary>
+        static float Wave(float x, float z, float time, out float dx, out float dz)
         {
             float shore = Math.Clamp((z - Terrain.ShoreZ + 3) / 22f, 0.12f, 1f);
-            return shore * (0.20f * MathF.Sin(z * 0.42f + time * 1.1f + MathF.Sin(x * 0.05f) * 1.5f)
-                + 0.09f * MathF.Sin(x * 0.33f + z * 0.55f + time * 1.7f)
-                + 0.05f * MathF.Sin(x * 0.9f - z * 0.7f + time * 2.3f));
+            float bend = x * 0.05f;
+            float a = z * 0.42f + time * 1.1f + MathF.Sin(bend) * 1.5f;
+            float b = x * 0.33f + z * 0.55f + time * 1.7f;
+            float c = x * 0.9f - z * 0.7f + time * 2.3f;
+            float ca = 0.20f * MathF.Cos(a), cb = 0.09f * MathF.Cos(b), cc = 0.05f * MathF.Cos(c);
+            dx = shore * (ca * MathF.Cos(bend) * 0.075f + cb * 0.33f + cc * 0.9f);
+            dz = shore * (ca * 0.42f + cb * 0.55f - cc * 0.7f);
+            return shore * (0.20f * MathF.Sin(a) + 0.09f * MathF.Sin(b) + 0.05f * MathF.Sin(c));
         }
 
         /// <summary>Moves the waves and foam. Call once per frame.</summary>
@@ -68,11 +74,9 @@ namespace Volleyball.Beach
                 Vector3 p = Surface.Points[i];
                 // Far waves are smaller than the gaps between points, so they fade out.
                 float fade = 1 - Terrain.Step(60, 220, p.Z);
-                float h = Wave(p.X, p.Z, time) * fade;
-                float dx = (Wave(p.X + 0.5f, p.Z, time) - Wave(p.X - 0.5f, p.Z, time)) * fade;
-                float dz = (Wave(p.X, p.Z + 0.5f, time) - Wave(p.X, p.Z - 0.5f, time)) * fade;
-                Points[i] = new Vector3(p.X, Level + h, p.Z);
-                Normals[i] = Vector3.Normalize(new Vector3(-dx, 1, -dz));
+                float h = Wave(p.X, p.Z, time, out float dx, out float dz);
+                Points[i] = new Vector3(p.X, Level + h * fade, p.Z);
+                Normals[i] = Vector3.Normalize(new Vector3(-dx * fade, 1, -dz * fade));
             }
 
             for (int line = 0; line < FoamLines; line++)
@@ -97,6 +101,6 @@ namespace Volleyball.Beach
         }
 
         static Vector3 FoamPoint(float x, float z, float time) =>
-            new Vector3(x, Math.Max(Level + Wave(x, z, time), Terrain.Height(x, z)) + 0.05f, z);
+            new Vector3(x, Math.Max(Level + Wave(x, z, time, out _, out _), Terrain.Height(x, z)) + 0.05f, z);
     }
 }

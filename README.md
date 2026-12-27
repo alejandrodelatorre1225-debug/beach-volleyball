@@ -19,7 +19,7 @@
 | Block (near the net) | K | X | Square |
 | Switch player | Q | LB | L1 |
 | Play one or both teammates | T | D-pad up | D-pad up |
-| Restart | R | Menu | Options |
+| Pause, controls and restart | Esc | Menu | Options |
 
 While you hold a hit, a marker shows where it will land: red for hard, blue for a roll shot.
 

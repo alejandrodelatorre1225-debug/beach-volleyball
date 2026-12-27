@@ -168,8 +168,10 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Length > 1 && args[0] == "pause") { foreach (var d in new[] { Volleyball.Screens.Device.Keyboard, Volleyball.Screens.Device.PlayStation }) ScreenTests.Save($"{args[1]}/pause-{d}.html", d); return 0; }
         if (args.Length > 1 && args[0] == "beach") { BeachDump.Save(args[1]); return 0; }
         if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
+        ScreenTests.Run(Check);
         BeachTests.Run(Check);
         MoveTests.Run(Check);
         var rally = StayAsBlocker(false);

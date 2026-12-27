@@ -46,6 +46,18 @@ namespace Volleyball.Game
 
         public void Update(float time)
         {
+            // The sea is far away and slow, so updating it on every second frame looks the same.
+            if (Time.frameCount % 2 == 0) MoveSea(time);
+
+            for (int i = 0; i < palms.Length; i++)
+            {
+                float gust = Mathf.Sin(time * 0.9f + i * 1.7f) + 0.4f * Mathf.Sin(time * 2.3f + i);
+                palms[i].localRotation = Quaternion.Euler(gust * 0.5f, 0, gust * 0.8f) * palmTurns[i];
+            }
+        }
+
+        void MoveSea(float time)
+        {
             sea.Move(time);
             Copy(sea.Points, seaPoints);
             Copy(sea.Normals, seaNormals);
@@ -53,12 +65,6 @@ namespace Volleyball.Game
             seaMesh.SetVertices(seaPoints);
             seaMesh.SetNormals(seaNormals);
             foamMesh.SetVertices(foamPoints);
-
-            for (int i = 0; i < palms.Length; i++)
-            {
-                float gust = Mathf.Sin(time * 0.9f + i * 1.7f) + 0.4f * Mathf.Sin(time * 2.3f + i);
-                palms[i].localRotation = Quaternion.Euler(gust * 0.5f, 0, gust * 0.8f) * palmTurns[i];
-            }
         }
 
         void PlantPalms(Transform parent, System.Collections.Generic.List<PalmSpot> spots)

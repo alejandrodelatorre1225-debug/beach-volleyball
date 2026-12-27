@@ -1,13 +1,15 @@
 using UnityEngine;
 using Volleyball.Core;
+using Volleyball.Screens;
 using Pose = Volleyball.Core.Pose;
 using Touch = Volleyball.Core.Touch;
 
 namespace Volleyball.Game
 {
-    /// <summary>Score, timing meter, shot grades and the controls reminder.</summary>
+    /// <summary>Score, timing meter and shot grades.</summary>
     public class Hud
     {
+        const float PauseHintSeconds = 8f;
         const float MeterSeconds = 0.8f;    // how far ahead the timing meter starts
 
         readonly Match match;
@@ -16,6 +18,7 @@ namespace Volleyball.Game
         GUIStyle score, label, popup, hint;
         TouchEvent lastTouch;
         float lastTouchAt = -10;
+        readonly float startedAt = Time.time;
 
         public Hud(Match match, HumanTeam human, Camera camera)
         {
@@ -30,7 +33,7 @@ namespace Volleyball.Game
             };
         }
 
-        public void Draw(bool keyboard)
+        public void Draw(Device device)
         {
             if (score == null) MakeStyles();
             float unit = Screen.height / 720f;
@@ -43,10 +46,14 @@ namespace Volleyball.Game
             DrawMeter(unit);
             DrawGrade(unit);
 
-            string help = keyboard
-                ? "WASD move and aim   |   J pass / set   |   Shift + J quick set   |   Space dive   |   K near net: block   |   Q switch   |   T one / both players   |   R restart\nHold and release K: hard hit or serve   |   Hold and release L: roll shot, or cut shot with A / D   |   Tap L: poke"
-                : "Left stick move and aim   |   A / Cross pass, set   |   RB / R1 + A / Cross quick set   |   Y / Triangle dive   |   X / Square near net: block   |   LB / L1 switch   |   D-pad up: one / both players\nHold and release X / Square: hard hit or serve   |   Hold and release B / Circle: roll shot, or cut shot with stick sideways   |   Tap B / Circle: poke";
-            Shadowed(new Rect(0, Screen.height - 54 * unit, Screen.width, 48 * unit), help, hint, Color.white);
+            // A short reminder at the start of a match, then the screen stays clear.
+            float left = PauseHintSeconds - (Time.time - startedAt);
+            if (left <= 0) return;
+            string help = device == Device.Keyboard ? "Esc: pause and controls"
+                : device == Device.Xbox ? "Menu button: pause and controls" : "Options button: pause and controls";
+            hint.alignment = TextAnchor.MiddleRight;
+            Shadowed(new Rect(Screen.width - 416 * unit, 14 * unit, 400 * unit, 26 * unit), help, hint, new Color(1, 1, 1, Mathf.Clamp01(left)));
+            hint.alignment = TextAnchor.MiddleLeft;
         }
 
         void DrawScore(float unit)
@@ -134,7 +141,7 @@ namespace Volleyball.Game
             score = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
             label = new GUIStyle(score);
             popup = new GUIStyle(score);
-            hint = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter };
+            hint = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft };
         }
 
         static void Fill(Rect rect, Color color)

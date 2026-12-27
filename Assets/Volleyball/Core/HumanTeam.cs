@@ -37,7 +37,7 @@ namespace Volleyball.Core
 
         public Player Active { get; private set; }
         /// <summary>True if the person chose to stay as one player for the whole match.</summary>
-        public bool OnePlayer { get; private set; }
+        public bool OnePlayer { get; set; }
         /// <summary>True while the computer is playing the teammate's touches.</summary>
         public bool TeammatePlays => OnePlayer || stayThisRally;
         /// <summary>True while the person is loading a hit or serve.</summary>
