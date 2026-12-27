@@ -174,6 +174,7 @@ namespace Volleyball.Game
         void Update()
         {
             MenuInput press = controllers.Read();
+            if (touring) press = default;
             if (press.Window) ChangeWindow();
             ShowWindowMode();
             switch (state)

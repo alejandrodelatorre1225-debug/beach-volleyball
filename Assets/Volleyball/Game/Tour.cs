@@ -22,8 +22,11 @@ namespace Volleyball.Game
             if (at >= 0 && at + 1 < words.Length) StartCoroutine(Tour(words[at + 1]));
         }
 
+        bool touring;     // the mouse and controllers do nothing during a tour
+
         IEnumerator Tour(string folder)
         {
+            touring = true;
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             report.AppendLine($"{SystemInfo.graphicsDeviceName}, {Screen.width} x {Screen.height}");
@@ -32,7 +35,7 @@ namespace Volleyball.Game
             yield return Measure("Title, with a match behind it", report);
             yield return Picture(folder, "title");
 
-            menu.Confirm(-1, "Tour");
+            menu.PlaySolo();
             for (int i = 0; i < Roster.Players.Length; i++)
             {
                 screen.Show(menu);

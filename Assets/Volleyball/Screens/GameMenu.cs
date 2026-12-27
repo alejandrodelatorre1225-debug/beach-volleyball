@@ -168,15 +168,18 @@ namespace Volleyball.Screens
             }
         }
 
+        public void PlaySolo()
+        {
+            Setup.Mode = GameMode.Solo;
+            People.Clear();
+            OpenPick();
+        }
+
         void ChooseTitle()
         {
             switch (title.Selected)
             {
-                case 0:
-                    Setup.Mode = GameMode.Solo;
-                    People.Clear();
-                    OpenPick();
-                    break;
+                case 0: PlaySolo(); break;
                 case 1:
                 case 2:
                     Setup.Mode = title.Selected == 1 ? GameMode.Together : GameMode.Versus;
