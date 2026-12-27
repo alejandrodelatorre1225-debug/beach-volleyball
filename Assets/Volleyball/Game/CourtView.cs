@@ -3,15 +3,11 @@ using Volleyball.Core;
 
 namespace Volleyball.Game
 {
-    /// <summary>Builds the beach, lines, net, posts and a simple sea and sky.</summary>
+    /// <summary>Builds the court lines, net, posts and antennas.</summary>
     static class CourtView
     {
         public static void Build(Transform parent)
         {
-            Box(parent, "Sand", new Vector3(0, -0.05f, 0), new Vector3(60, 0.1f, 50), Sand());
-            Box(parent, "Sea", new Vector3(0, -0.12f, 125), new Vector3(500, 0.1f, 200),
-                Materials.Lit(new Color(0.10f, 0.42f, 0.55f), 0.85f));
-
             Material line = Materials.Lit(new Color(0.08f, 0.22f, 0.65f));
             const float w = 0.06f, x = Court.HalfWidth, z = Court.HalfLength;
             Box(parent, "Left line", new Vector3(-x, 0.005f, 0), new Vector3(w, 0.02f, 2 * z), line);
@@ -67,27 +63,6 @@ namespace Volleyball.Game
             GameObject box = Materials.Shape(PrimitiveType.Cube, parent, material, name);
             box.transform.localPosition = position;
             box.transform.localScale = scale;
-        }
-
-        static Material Sand()
-        {
-            const int size = 256;
-            var texture = new Texture2D(size, size, TextureFormat.RGB24, true) { wrapMode = TextureWrapMode.Mirror };
-            var pixels = new Color[size * size];
-            var random = new System.Random(4);
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float dune = Mathf.PerlinNoise(x * 0.05f, y * 0.05f) * 0.6f + Mathf.PerlinNoise(x * 0.2f, y * 0.2f) * 0.4f;
-                float shade = 0.86f + dune * 0.16f + (float)random.NextDouble() * 0.06f;
-                pixels[y * size + x] = new Color(0.90f * shade, 0.78f * shade, 0.57f * shade);
-            }
-            texture.SetPixels(pixels);
-            texture.Apply();
-            Material material = Materials.Lit(Color.white, 0f);
-            material.mainTexture = texture;
-            material.mainTextureScale = new Vector2(12, 10);
-            return material;
         }
     }
 }

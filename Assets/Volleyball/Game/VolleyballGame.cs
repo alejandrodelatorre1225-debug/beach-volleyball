@@ -21,6 +21,7 @@ namespace Volleyball.Game
         Transform ball, ballShadow, landing, aim;
         Material aimMaterial;
         Camera view;
+        BeachView beach;
         Hud hud;
         Sounds sounds;
         float owedTime, cameraX;
@@ -36,8 +37,9 @@ namespace Volleyball.Game
                     root.SetActive(false);
 
             Application.targetFrameRate = 60;
+            beach = new BeachView(transform);
             CourtView.Build(transform);
-            BuildLightAndCamera();
+            BuildCamera();
             BuildBall();
             sounds = new Sounds(gameObject);
             NewMatch();
@@ -91,6 +93,7 @@ namespace Volleyball.Game
 
         void LateUpdate()
         {
+            beach.Update(Time.time);
             foreach (Player p in match.Players)
                 views[p.Id].Update(match.Ball, p == human.Active, Time.deltaTime);
 
@@ -126,28 +129,14 @@ namespace Volleyball.Game
 
         void OnGUI() => hud.Draw(pad.UsingKeyboard);
 
-        void BuildLightAndCamera()
+        void BuildCamera()
         {
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.transform.SetParent(transform, false);
-            sun.type = LightType.Directional;
-            sun.color = new Color(1f, 0.95f, 0.84f);
-            sun.intensity = 1.4f;
-            sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.Euler(48, -35, 0);
-
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.55f, 0.68f, 0.85f);
-            RenderSettings.ambientEquatorColor = new Color(0.55f, 0.55f, 0.52f);
-            RenderSettings.ambientGroundColor = new Color(0.42f, 0.36f, 0.27f);
-
             var cameraObject = new GameObject("Match Camera") { tag = "MainCamera" };
             cameraObject.transform.SetParent(transform, false);
             view = cameraObject.AddComponent<Camera>();
             view.fieldOfView = 42;
-            view.farClipPlane = 400;
-            view.clearFlags = CameraClearFlags.SolidColor;
-            view.backgroundColor = new Color(0.50f, 0.74f, 0.93f);
+            view.farClipPlane = 700;
+            view.clearFlags = CameraClearFlags.Skybox;
             cameraObject.AddComponent<AudioListener>();
         }
 

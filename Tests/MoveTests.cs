@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Volleyball.Core;
+
+// Checks one play at a time: dives, set types and hit types.
+static class MoveTests
+{
+    static PlayerStats Sure(int defense = 75) => new PlayerStats { Accuracy = 99, Passing = 99, Setting = 99, Defense = defense };
+    static Match NewMatch(int seed, int defense = 75) => new Match(Enumerable.Range(0, 4).Select(_ => Sure(defense)).ToArray(), seed);
+
+    // Drops a ball beside a standing player and reports whether they got it up.
+    static bool Digs(float distance, bool dive, int defense)
+    {
+        var match = NewMatch(1, defense);
+        var p = match.Players[0];
+        p.Position = new Vector3(0, 0, -5);
+        match.Players[1].Position = new Vector3(3.9f, 0, -1);
+        match.SetUpRally(new Vector3(distance, 3f, -5), Vector3.Zero, 0, 0, match.Players[2]);
+        bool touched = false;
+        match.Touched += e => touched |= e.Player == p && (e.Move == "Dive") == dive;
+        var inputs = new PlayerInput[4];
+        for (int i = 0; i < 140 && match.Phase == Phase.Rally; i++)
+        {
+            inputs[0] = new PlayerInput();
+            if (dive) inputs[0].DivePressed = match.Ball.TimeToFallTo(.4f) < .3f;
+            else inputs[0].PassPressed = match.TimeToPass(p) <= .01f;
+            match.Step(inputs);
+        }
+        return touched;
+    }
+
+    static (float seconds, float x, string name) Set(bool quick, float aim)
+    {
+        var match = NewMatch(2);
+        var p = match.Players[0];
+        p.Position = new Vector3(0, 0, -2.2f);
+        match.SetUpRally(new Vector3(0, 4.8f, -2.2f), Vector3.Zero, 0, 1, match.Players[1]);
+        string name = null;
+        match.Touched += e => name = e.Move;
+        var inputs = new PlayerInput[4];
+        for (int i = 0; i < 200 && name == null; i++)
+        {
+            inputs[0] = new PlayerInput { Aim = new Vector2(aim, 0), QuickSet = quick, PassPressed = match.TimeToPass(p) <= .005f };
+            match.Step(inputs);
+        }
+        float t = match.TimeToAttack(match.Players[1]);
+        return (t, match.Ball.At(t).X, name);
+    }
+
+    // Uses a person's buttons for the hit, and reports the move and where it lands.
+    static (string name, Vector3 land, float seconds) Hit(bool soft, bool tap, Vector2 stick)
+    {
+        var match = NewMatch(3);
+        var human = new HumanTeam(match, 0, 4);
+        match.Players[0].Position = new Vector3(0, 0, -2.5f);
+        match.Players[1].Position = new Vector3(2, 0, -5);
+        match.SetUpRally(new Vector3(0, 5.2f, -1.1f), Vector3.Zero, 0, 2, match.Players[1]);
+        string name = null;
+        match.Touched += e => name = e.Move;
+        var inputs = new PlayerInput[4];
+        for (int i = 0; i < 200 && name == null; i++)
+        {
+            bool held = tap ? i >= 5 && i < 15 : match.TimeToAttack(human.Active) > .004f;
+            human.Apply(new PadState { Stick = stick, AttackHeld = held, Soft = soft && held }, inputs);
+            match.Step(inputs);
+        }
+        float t = match.Ball.TimeToFallTo(Ball.Radius);
+        return (name, match.Ball.At(t), t);
+    }
+
+    public static void Run(Action<bool, string> check)
+    {
+        check(Digs(.7f, false, 75) && !Digs(1.5f, false, 75), "a standing pass reaches close balls only");
+        check(Digs(1.5f, true, 75), "a dive reaches a ball that a standing pass can't");
+        check(Digs(2f, true, 99) && !Digs(2f, true, 20), "the Defense rating sets how far a dive reaches");
+
+        var high = Set(false, 0); var quick = Set(true, 0); var shoot = Set(true, 1);
+        Console.WriteLine($"   seconds until the hit: high {high.seconds:F2}, quick {quick.seconds:F2}, shoot {shoot.seconds:F2}; shoot lands at x {shoot.x:F1}");
+        check(high.name == "High set" && quick.name == "Quick set" && shoot.name == "Shoot set", "the quick button and stick pick the set");
+        check(quick.seconds < high.seconds - .3f && shoot.seconds < high.seconds - .3f, "quick and shoot sets are faster than high sets");
+        check(shoot.x > 2.5f && Math.Abs(quick.x) < 1.5f, "shoot sets go to the sideline and quick sets stay close");
+
+        var hard = Hit(false, false, new Vector2(0, 0)); var roll = Hit(true, false, new Vector2(0, .8f));
+        var cut = Hit(true, false, new Vector2(1, 0)); var poke = Hit(true, true, Vector2.Zero);
+        foreach (var h in new[] { hard, roll, cut, poke }) Console.WriteLine($"   {h.name}: lands x {h.land.X:F1}, {h.land.Z:F1} m past the net, after {h.seconds:F2} s");
+        check(hard.name == "Hard hit" && roll.name == "Roll shot" && cut.name == "Cut shot" && poke.name == "Poke", "each button makes the right hit");
+        check(hard.seconds < .5f && hard.seconds < roll.seconds, "hard hits are the fastest");
+        check(roll.land.Z > 5.5f && cut.land.Z < 3.5f && cut.land.X > 2.4f && poke.land.Z < 4f, "roll shots go deep, cuts go sharp and pokes go short");
+    }
+}

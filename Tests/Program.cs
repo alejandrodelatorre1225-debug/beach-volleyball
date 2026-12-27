@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Volleyball.Core;
+
+// Plays computer-vs-computer matches and checks that the rules, timing and ratings behave.
+static class Program
+{
+    static int failures;
+
+    static void Check(bool ok, string what)
+    {
+        Console.WriteLine((ok ? "PASS  " : "FAIL  ") + what);
+        if (!ok) failures++;
+    }
+
+    static PlayerStats Rated(int all) => new PlayerStats
+    {
+        Speed = all, Jump = all, Power = all, Accuracy = all,
+        Passing = all, Setting = all, Defense = all, Blocking = all
+    };
+
+    class Result
+    {
+        public int[] Points = new int[2];
+        public List<int> Rallies = new List<int>();
+        public Dictionary<Touch, int> Touches = new Dictionary<Touch, int>();
+        public Dictionary<string, int> Endings = new Dictionary<string, int>();
+        public Dictionary<string, int> Used = new Dictionary<string, int>(), Won = new Dictionary<string, int>(), Blocked = new Dictionary<string, int>();
+        public bool Broken;
+        public double Seconds;
+        public double Average => Rallies.Average();
+    }
+
+    static Result Play(PlayerStats[] stats, float[] skill, int points, int seed)
+    {
+        var match = new Match(stats, seed);
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, seed * 31 + p.Id) { Skill = skill[p.Team] }).ToArray();
+        var result = new Result();
+        Player lastPlayer = null;
+        Touch lastTouch = Touch.Serve;
+        int run = 0, lastTeam = -1;
+        string lastHit = null, lastSet = null; int hitTeam = -1;
+        void Add(Dictionary<string, int> d, string k) => d[k] = d.GetValueOrDefault(k) + 1;
+        match.Touched += e =>
+        {
+            Add(result.Used, e.Move);
+            if (e.Touch == Touch.Block && lastHit != null) { Add(result.Blocked, lastHit); if (lastSet != null) Add(result.Blocked, lastSet); }
+            if (e.Touch == Touch.Set) lastSet = e.Move;
+            else if (e.Touch == Touch.Spike || e.Touch == Touch.SoftShot) { lastHit = e.Move; hitTeam = e.Player.Team; }
+            else { lastHit = null; lastSet = null; }
+            result.Touches[e.Touch] = result.Touches.GetValueOrDefault(e.Touch) + 1;
+            if (e.Touch != Touch.Serve)
+            {
+                if (e.Player == lastPlayer && lastTouch != Touch.Block) result.Broken = true;
+                run = e.Player.Team == lastTeam ? run + 1 : 1;
+                if (run > 3) { result.Broken = true; }
+            }
+            else run = 3;
+            lastPlayer = e.Player; lastTouch = e.Touch; lastTeam = e.Player.Team;
+        };
+        match.PointEnded += () =>
+        {
+            result.Rallies.Add(match.RallyTouches);
+            if (lastHit != null && match.PointWinner == hitTeam) { Add(result.Won, lastHit); if (lastSet != null) Add(result.Won, lastSet); }
+            lastHit = lastSet = null;
+            result.Points[match.PointWinner]++;
+            string how = match.LastTouch + (match.PointWinner == match.LastTouchTeam ? " won" : " lost") + " " + match.PointReason;
+            result.Endings[how] = result.Endings.GetValueOrDefault(how) + 1;
+            lastPlayer = null; lastTeam = -1; run = 0;
+        };
+        var inputs = new PlayerInput[4];
+        long ticks = 0;
+        while (result.Rallies.Count < points && ticks < points * 120L * 90)
+        {
+            for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+            match.Step(inputs);
+            ticks++;
+            var b = match.Ball.Position;
+            if (float.IsNaN(b.X + b.Y + b.Z) || Math.Abs(b.Z) > 60) result.Broken = true;
+        }
+        result.Seconds = ticks / 120.0 / points;
+        if (result.Rallies.Count < points) result.Broken = true;
+        return result;
+    }
+
+    static double WinRate(Action<PlayerStats> strong, Action<PlayerStats> weak)
+    {
+        var s = Enumerable.Range(0, 4).Select(_ => Rated(70)).ToArray();
+        strong(s[0]); strong(s[1]); weak(s[2]); weak(s[3]);
+        var r = Play(s, new[] { .6f, .6f }, 4000, 7);
+        return r.Points[0] / 4000.0;
+    }
+
+    // Presses buttons the way a person would, with the stick left alone, against the computer.
+    static double PersonWinRate(float sloppiness, bool useButtons, int points)
+    {
+        var match = new Match(Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray(), 5);
+        var human = new HumanTeam(match, 0, 6);
+        var cpu = new[] { 2, 3 }.Select(i => new ComputerPlayer(match, match.Players[i], 40 + i) { Skill = ComputerPlayer.StarterSkill }).ToArray();
+        var random = new Random(9);
+        var inputs = new PlayerInput[4];
+        int touch = -1, played = 0;
+        float error = 0;
+        var aim = System.Numerics.Vector2.Zero;
+        match.PointEnded += () => played++;
+        for (long tick = 0; played < points && tick < points * 120L * 90; tick++)
+        {
+            if (touch != match.TouchCount) { touch = match.TouchCount; error = (float)(random.NextDouble() * 2 - 1) * sloppiness; aim = new System.Numerics.Vector2(random.NextDouble() < .5 ? -.8f : .8f, .2f); }
+            var pad = new PadState();
+            var me = human.Active;
+            if (useButtons && match.Phase == Phase.Serving && match.Server == me)
+                pad.AttackHeld = match.ServeMeter < Match.ServeSweetSpot + error * .5f;
+            else if (useButtons && match.CanTouch(me) && match.BallComingTo(0))
+            {
+                if (match.Touches[0] == 2) { float t = match.TimeToAttack(me); pad.AttackHeld = t < .9f && t > -error; if (t < .9f) pad.Stick = aim; }
+                else { float t = match.TimeToPass(me); pad.PassPressed = t <= -error && t > -error - .02f; }
+            }
+            human.Apply(pad, inputs);
+            foreach (var c in cpu) inputs[c.Player.Id] = c.Think();
+            match.Step(inputs);
+        }
+        return played < points ? double.NaN : match.Score[0] / (double)points;
+    }
+
+    // The person switches to the blocker on defense, then never touches the pass button.
+    static (int passes, int wrongSwitches) StayAsBlocker(bool wholeMatch)
+    {
+        var match = new Match(Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray(), 21);
+        var human = new HumanTeam(match, 0, 22);
+        var cpu = new[] { 2, 3 }.Select(i => new ComputerPlayer(match, match.Players[i], 60 + i)).ToArray();
+        var inputs = new PlayerInput[4];
+        int passes = 0, wrong = 0, played = 0;
+        Player chosen = null;
+        match.Touched += e => { if (chosen != null && e.Player.Team == 0 && e.Player != chosen && e.Touch == Touch.Pass) passes++; };
+        match.PointEnded += () => { played++; if (!wholeMatch) chosen = null; };
+        bool first = true;
+        for (long tick = 0; played < 200 && tick < 200 * 120L * 60; tick++)
+        {
+            var pad = new PadState();
+            if (wholeMatch && first) { pad.ModePressed = true; first = false; }
+            else if (match.Phase == Phase.Serving && match.Server == human.Active) pad.AttackHeld = match.ServeMeter < .8f;
+            else if (!wholeMatch && chosen == null && match.Phase == Phase.Rally) pad.SwitchPressed = true;
+            human.Apply(pad, inputs);
+            if (pad.SwitchPressed || pad.ModePressed) chosen = human.Active;
+            if (chosen != null && match.Phase == Phase.Rally && human.Active != chosen) wrong++;
+            foreach (var c in cpu) inputs[c.Player.Id] = c.Think();
+            match.Step(inputs);
+        }
+        return (played < 200 ? 0 : passes, wrong);
+    }
+
+    // Holds a hit and lets go of every button to swing. The shot must stay the type that was loaded.
+    static bool ShotTypeSurvivesRelease(bool soft)
+    {
+        var match = new Match(Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray(), 33);
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, 70 + p.Id)).ToArray();
+        var inputs = new PlayerInput[4];
+        int right = 0, wrong = 0;
+        match.Touched += e => { if (e.Touch == Touch.Spike || e.Touch == Touch.SoftShot) { if ((e.Touch == Touch.SoftShot) == soft) right++; else wrong++; } };
+        for (int tick = 0; tick < 120 * 200; tick++)
+        {
+            for (int i = 0; i < 4; i++) { inputs[i] = ai[i].Think(); inputs[i].Hit = soft && inputs[i].AttackHeld ? HitKind.Roll : HitKind.Hard; }
+            match.Step(inputs);
+        }
+        return right > 10 && wrong == 0;
+    }
+
+    static int Main(string[] args)
+    {
+        if (args.Length > 1 && args[0] == "beach") { BeachDump.Save(args[1]); return 0; }
+        if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
+        BeachTests.Run(Check);
+        MoveTests.Run(Check);
+        var rally = StayAsBlocker(false);
+        var whole = StayAsBlocker(true);
+        Console.WriteLine($"Teammate passes while the person stays put: {rally.passes} (one rally), {whole.passes} (whole match)");
+        Check(rally.passes > 20 && whole.passes > 20, "the computer passes for a person who stays as one player");
+        Check(rally.wrongSwitches == 0 && whole.wrongSwitches == 0, "control never jumps away from a player the person chose");
+        Check(ShotTypeSurvivesRelease(true) && ShotTypeSurvivesRelease(false), "letting go to swing keeps the shot type");
+        double sharpPerson = PersonWinRate(.03f, true, 600), casual = PersonWinRate(.15f, true, 600), wild = PersonWinRate(.35f, true, 600);
+        Console.WriteLine($"One person, both players: sharp {sharpPerson:P0}, casual {casual:P0}, wild {wild:P0}");
+        Check(sharpPerson > casual && casual > wild, "a person's timing decides how many points they win");
+        Check(casual > .3 && casual < .75, "casual timing gives a fair game against the computer");
+        var even = Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray();
+        var r = Play(even, new[] { .6f, .6f }, 1500, 1);
+        Console.WriteLine($"Even teams: {r.Average:F1} touches per rally, {r.Seconds:F1}s per point, longest {r.Rallies.Max()}, score {r.Points[0]}-{r.Points[1]}");
+        foreach (var e in r.Endings.OrderByDescending(e => e.Value)) Console.WriteLine($"   {e.Value,5}  {e.Key}");
+        Console.WriteLine("   " + string.Join(", ", r.Touches.Select(t => t.Key + " " + t.Value)));
+        foreach (var m in new[] { "High set", "Quick set", "Shoot set", "Hard hit", "Roll shot", "Cut shot", "Poke" })
+            Console.WriteLine($"   {m,-10} used {r.Used.GetValueOrDefault(m),5}, won the point {r.Won.GetValueOrDefault(m) / (double)Math.Max(1, r.Used.GetValueOrDefault(m)),4:P0}, blocked {r.Blocked.GetValueOrDefault(m) / (double)Math.Max(1, r.Used.GetValueOrDefault(m)),4:P0}");
+        Console.WriteLine($"   dives that got the ball up: {r.Used.GetValueOrDefault("Dive")}");
+        Check(new[] { "Dive", "Quick set", "Shoot set", "Cut shot", "Poke", "Roll shot" }.All(m => r.Used.GetValueOrDefault(m) > 50), "computer players use every move");
+        Check(!r.Broken, "no double touches, no fourth touches, no stuck rallies");
+        Check(r.Average > 5 && r.Average < 25, "rallies are a playable length");
+        Check(Math.Abs(r.Points[0] / 1500.0 - .5) < .06, "even teams win about equally");
+        Check(r.Touches.GetValueOrDefault(Touch.Spike) > 1000, "most rallies include spikes");
+        Check(r.Touches.GetValueOrDefault(Touch.Block) > 50, "blocks happen");
+
+        var sharp = Play(even, new[] { .9f, .3f }, 1500, 3);
+        Check(sharp.Points[0] > 900, $"better timing wins ({sharp.Points[0] / 15.0:F0}% of points)");
+
+        var ratings = new (string, Action<PlayerStats, int>)[]
+        {
+            ("Speed", (p, v) => p.Speed = v), ("Jump", (p, v) => p.Jump = v), ("Power", (p, v) => p.Power = v),
+            ("Accuracy", (p, v) => p.Accuracy = v), ("Passing", (p, v) => p.Passing = v), ("Setting", (p, v) => p.Setting = v),
+            ("Defense", (p, v) => p.Defense = v), ("Blocking", (p, v) => p.Blocking = v),
+        };
+        var rates = ratings.AsParallel().AsOrdered().Select(x => (x.Item1, WinRate(p => x.Item2(p, 95), p => x.Item2(p, 40)))).ToList();
+        foreach (var (name, w) in rates)
+        {
+            Check(w > .515, $"{name} 95 beats {name} 40 ({w:P0} of points)");
+        }
+        Console.WriteLine(failures == 0 ? "All checks passed" : failures + " checks failed");
+        return failures;
+    }
+}
