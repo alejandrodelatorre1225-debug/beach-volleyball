@@ -1,30 +1,56 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using Volleyball.Core;
+using Volleyball.Screens;
 using Touch = Volleyball.Core.Touch;
 
 namespace Volleyball.Game
 {
-    /// <summary>Starts by itself when you press Play in any scene, and runs the match.</summary>
-    public class VolleyballGame : MonoBehaviour
+    /// <summary>Starts by itself when you press Play in any scene. Runs the menus, the match and the pause screen.</summary>
+    public partial class VolleyballGame : MonoBehaviour
     {
+        enum State { Menu, Playing, Paused }
+
         const int MaxTicksPerFrame = 12;
+        const float DemoSkill = 0.7f;
+        static readonly System.Numerics.Vector3 ShowSpot = new System.Numerics.Vector3(0, 0, -4.6f);
 
-        [Range(0, 1)] public float computerSkill = ComputerPlayer.StarterSkill;
+        /// <summary>One person in the match: the controller they hold, and the players they look after.</summary>
+        class Person
+        {
+            public HumanTeam Team;
+            public int Controller;      // -1 means any controller
+            public Color Color;
+        }
 
-        readonly PadReader pad = new PadReader();
+        readonly Controllers controllers = new Controllers();
         readonly PlayerInput[] inputs = new PlayerInput[4];
-        readonly ComputerPlayer[] opponents = new ComputerPlayer[2];
+        readonly List<Person> people = new List<Person>();
+        readonly List<ComputerPlayer> computers = new List<ComputerPlayer>();
+        readonly GameMenu menu = new GameMenu();
+        readonly PauseScreen pause = new PauseScreen();
+        readonly PadState[] pads = new PadState[2];
+        State state = State.Menu;
+        MatchSetup setup;
         Match match;
-        HumanTeam human;
+        MatchStats stats;
         PlayerView[] views;
-        Transform ball, ballShadow, landing, aim;
-        Material aimMaterial;
-        Camera view;
-        BeachView beach;
+        PlayerView shownView;
+        Player shownPlayer;
+        int shown = -1, shownTeam;
         Hud hud;
+        ScreenView screen;
         Sounds sounds;
+        BeachView beach;
+        Camera view;
+        Transform ball, ballShadow, landing;
+        readonly Transform[] aims = new Transform[2];
+        readonly Material[] aimMaterials = new Material[2];
         float owedTime, cameraX;
+        bool demo;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Launch() => new GameObject("Volleyball Game").AddComponent<VolleyballGame>();
@@ -42,69 +68,322 @@ namespace Volleyball.Game
             BuildCamera();
             BuildBall();
             sounds = new Sounds(gameObject);
-            NewMatch();
+            screen = new ScreenView(transform);
+            menu.Started += StartMatch;
+            menu.PhoneOpened += OpenPhones;
+            menu.Quit += Quit;
+            controllers.Left += LoseController;
+            OpenTitle();
+            StartTourIfAsked();
         }
 
-        void NewMatch()
+        void OnDestroy() => controllers.Dispose();
+
+        // ---------------------------------------------------------------- starting matches
+
+        /// <summary>The title has the computer playing itself behind it.</summary>
+        void OpenTitle()
         {
-            int seed = System.Environment.TickCount;
-            match = new Match(StarterPlayers(), seed);
-            human = new HumanTeam(match, 0, seed + 1);
-            for (int i = 0; i < 2; i++)
-                opponents[i] = new ComputerPlayer(match, match.TeamPlayer(1, i), seed + 10 + i) { Skill = computerSkill };
+            if (!demo) StartDemo();
+            menu.OpenTitle();
+            OpenMenu();
+        }
 
-            if (views != null) foreach (PlayerView old in views) old.Remove();
-            views = new PlayerView[4];
-            Color[] skin = { new Color(0.80f, 0.58f, 0.42f), new Color(0.50f, 0.33f, 0.22f), new Color(0.88f, 0.68f, 0.52f), new Color(0.62f, 0.42f, 0.29f) };
-            for (int i = 0; i < 4; i++)
-                views[i] = new PlayerView(match.Players[i], transform, i < 2 ? GameColors.Home : GameColors.Away, skin[i]);
+        void OpenMenu()
+        {
+            state = State.Menu;
+            menu.Device = controllers.Device;
+            screen.Show(menu);
+        }
 
-            hud = new Hud(match, human, view);
+        void StartDemo()
+        {
+            demo = true;
+            setup = new MatchSetup();
+            Build(0);
+            for (int i = 0; i < 4; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + i) { Skill = DemoSkill });
+        }
+
+        void StartMatch(MatchSetup chosen)
+        {
+            demo = false;
+            setup = chosen;
+            Build(chosen.Points);
+            int First(int person) => person < menu.People.Count ? menu.People[person].id : -1;
+            switch (chosen.Mode)
+            {
+                case GameMode.Solo:
+                    AddPerson(new HumanTeam(match, 0, Seed), -1);
+                    break;
+                case GameMode.Together:
+                    AddPerson(new HumanTeam(match, 0, Seed, match.Players[0]), First(0));
+                    AddPerson(new HumanTeam(match, 0, Seed + 9, match.Players[1]), First(1));
+                    break;
+                default:
+                    AddPerson(new HumanTeam(match, 0, Seed), First(0));
+                    AddPerson(new HumanTeam(match, 1, Seed + 9), First(1));
+                    break;
+            }
+            if (chosen.Mode != GameMode.Versus)
+                for (int i = 0; i < 2; i++)
+                    computers.Add(new ComputerPlayer(match, match.TeamPlayer(1, i), Seed + 20 + i) { Skill = chosen.ComputerSkill });
+
+            var teams = new HumanTeam[people.Count];
+            for (int i = 0; i < teams.Length; i++) teams[i] = people[i].Team;
+            hud = new Hud(match, setup, teams, view);
             match.Touched += e =>
                 sounds.Hit(e.Touch == Touch.Spike ? 1f : e.Touch == Touch.Serve || e.Touch == Touch.Block ? 0.75f : 0.2f);
             match.PointEnded += () => sounds.Whistle();
+            match.MatchEnded += () =>
+            {
+                menu.OpenResult(match, stats);
+                OpenMenu();
+            };
+            controllers.ClearPresses();
+            screen.Hide();
+            state = State.Playing;
         }
 
-        /// <summary>Change these ratings to feel the difference. Picking players comes in step 2.</summary>
-        static PlayerStats[] StarterPlayers() => new[]
+        static int Seed => Environment.TickCount;
+
+        void Build(int points)
         {
-            new PlayerStats { Name = "Home defender", HeightMeters = 1.86f, Speed = 90, Jump = 74, Power = 70, Accuracy = 86, Passing = 90, Setting = 86, Defense = 90, Blocking = 50 },
-            new PlayerStats { Name = "Home blocker", HeightMeters = 2.02f, Speed = 68, Jump = 86, Power = 92, Accuracy = 70, Passing = 72, Setting = 76, Defense = 64, Blocking = 90 },
-            new PlayerStats { Name = "Away blocker", HeightMeters = 2.0f, Speed = 72, Jump = 84, Power = 86, Accuracy = 74, Passing = 74, Setting = 78, Defense = 66, Blocking = 84 },
-            new PlayerStats { Name = "Away defender", HeightMeters = 1.88f, Speed = 86, Jump = 78, Power = 74, Accuracy = 82, Passing = 86, Setting = 82, Defense = 86, Blocking = 54 },
-        };
+            match = new Match(setup.Stats(), Seed, points);
+            stats = new MatchStats(match);
+            people.Clear();
+            computers.Clear();
+            owedTime = 0;
+            if (views != null) foreach (PlayerView old in views) old.Remove();
+            views = new PlayerView[4];
+            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2));
+        }
+
+        static Color TeamColor(int team) => team == 0 ? GameColors.Home : GameColors.Away;
+
+        void AddPerson(HumanTeam team, int controller)
+        {
+            Color color = people.Count == 0 ? GameColors.FirstPerson : GameColors.SecondPerson;
+            people.Add(new Person { Team = team, Controller = controller, Color = color });
+            controllers.Tell(controller, "Player " + people.Count, color);
+        }
+
+        // ---------------------------------------------------------------- every frame
 
         void Update()
         {
-            PadState state = pad.Read();
-            if (pad.RestartPressed) NewMatch();
-
-            owedTime = Mathf.Min(owedTime + Time.deltaTime, MaxTicksPerFrame * Match.TickSeconds);
-            while (owedTime >= Match.TickSeconds)
+            MenuInput press = controllers.Read();
+            switch (state)
             {
-                owedTime -= Match.TickSeconds;
-                human.Apply(state, inputs);
-                foreach (ComputerPlayer opponent in opponents) inputs[opponent.Player.Id] = opponent.Think();
-                match.Step(inputs);
-                pad.ClearPresses();
-                state.PassPressed = state.SwitchPressed = state.ModePressed = state.DivePressed = false;
+                case State.Menu:
+                    UpdateMenu(press);
+                    if (demo) Simulate();
+                    controllers.ClearPresses();
+                    break;
+                case State.Paused:
+                    UpdatePause(press);
+                    break;
+                default:
+                    if (press.Pause) Pause();
+                    else Simulate();
+                    break;
             }
         }
 
+        void Simulate()
+        {
+            for (int i = 0; i < people.Count; i++)
+                pads[i] = people[i].Controller < 0 ? controllers.Everyone() : controllers.Get(people[i].Controller);
+
+            owedTime = Mathf.Min(owedTime + Time.deltaTime, MaxTicksPerFrame * Match.TickSeconds);
+            while (owedTime >= Match.TickSeconds && match.Phase != Phase.MatchOver)
+            {
+                owedTime -= Match.TickSeconds;
+                for (int i = 0; i < people.Count; i++) people[i].Team.Apply(pads[i], inputs);
+                foreach (ComputerPlayer computer in computers) inputs[computer.Player.Id] = computer.Think();
+                match.Step(inputs);
+                controllers.ClearPresses();
+                for (int i = 0; i < people.Count; i++)
+                    pads[i].PassPressed = pads[i].SwitchPressed = pads[i].ModePressed = pads[i].DivePressed = false;
+            }
+        }
+
+        void UpdateMenu(MenuInput press)
+        {
+            MenuPage page = menu.Page;
+            Device device = menu.Device;
+            int phones = menu.PhonesConnected;
+            bool changed = press.Vertical != 0 || press.Horizontal != 0 || press.Confirm || press.Back;
+            // On the controls page, the tabs decide which controller is shown.
+            if (page != MenuPage.Controls) menu.Device = controllers.Device;
+            menu.PhonesConnected = controllers.PhoneCount;
+
+            if (press.Vertical != 0) menu.Move(press.Vertical);
+            if (press.Horizontal != 0) menu.Side(press.Horizontal);
+            if (press.MouseMoved || press.Click)
+            {
+                Vector2 mouse = screen.ToPage(press.Mouse);
+                bool onItem = menu.Point(mouse.x, mouse.y);
+                changed |= onItem || press.Click;
+                if (press.Click && onItem)
+                {
+                    menu.Confirm(-1, "Mouse");
+                    if (state != State.Menu) return;
+                }
+            }
+            if (press.Confirm) menu.Confirm(press.Person, press.PersonName);
+            else if (press.Back) menu.Back();
+            if (state != State.Menu) return;
+
+            // Going back to the title from a finished match starts the background match again.
+            if (menu.Page == MenuPage.Title && !demo) StartDemo();
+            if (changed || device != menu.Device || phones != menu.PhonesConnected) screen.Show(menu);
+        }
+
+        void OpenPhones()
+        {
+            menu.PhoneProblem = null;
+            try
+            {
+                menu.PhoneAddress = controllers.OpenToPhones();
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is System.Net.Sockets.SocketException)
+            {
+                menu.PhoneAddress = null;
+                menu.PhoneProblem = "Phones can't connect right now. " + e.Message;
+            }
+        }
+
+        void LoseController(int id)
+        {
+            menu.Drop(id);
+            if (state == State.Menu) screen.Show(menu);
+            // Don't let the rally go on without someone.
+            else if (state == State.Playing && people.Exists(p => p.Controller == id)) Pause();
+        }
+
+        void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        // ---------------------------------------------------------------- pausing
+
+        void Pause()
+        {
+            state = State.Paused;
+            pause.OnePlayer = people[0].Team.OnePlayer;
+            pause.Score = $"{Tidy(setup.HomeName)} {match.Score[0]}, {Tidy(setup.AwayName)} {match.Score[1]}";
+            pause.Open(controllers.Device, setup.Mode == GameMode.Solo);
+            screen.Show(pause);
+        }
+
+        static string Tidy(string name) => name == "CPU" ? name : name.Substring(0, 1) + name.Substring(1).ToLowerInvariant();
+
+        void Resume()
+        {
+            owedTime = 0;
+            ReconnectPeople();
+            controllers.ClearPresses();     // the button that closed the menu shouldn't also play the ball
+            screen.Hide();
+            state = State.Playing;
+        }
+
+        /// <summary>A phone or controller that dropped out and came back has a new number, so give it to whoever lost theirs.</summary>
+        void ReconnectPeople()
+        {
+            for (int i = 0; i < people.Count; i++)
+            {
+                Person person = people[i];
+                if (person.Controller < 0 || controllers.Has(person.Controller)) continue;
+                int free = controllers.FindFree(id => people.Exists(p => p.Controller == id));
+                if (free < 0) continue;
+                person.Controller = free;
+                if (i < menu.People.Count) menu.People[i] = (free, menu.People[i].name);     // for a rematch
+                controllers.Tell(free, "Player " + (i + 1), person.Color);
+            }
+        }
+
+        void UpdatePause(MenuInput press)
+        {
+            if (press.Pause || press.Back)
+            {
+                Resume();
+                return;
+            }
+            bool changed = press.Vertical != 0 || press.Horizontal != 0;
+            if (press.Vertical != 0) pause.MoveSelection(press.Vertical);
+            if (press.Horizontal != 0) pause.ChangeDevice(press.Horizontal);
+
+            bool confirm = press.Confirm;
+            if (press.MouseMoved || press.Click)
+            {
+                Vector2 mouse = screen.ToPage(press.Mouse);
+                int before = pause.Selected;
+                bool onItem = pause.Point(mouse.x, mouse.y);
+                changed |= before != pause.Selected;
+                if (press.Click)
+                {
+                    confirm |= onItem;
+                    Device? tab = pause.TabAt(mouse.x, mouse.y);
+                    if (tab.HasValue)
+                    {
+                        pause.Show(tab.Value);
+                        changed = true;
+                    }
+                }
+            }
+
+            if (confirm)
+            {
+                switch (pause.Choose())
+                {
+                    case PauseChoice.Resume:
+                        Resume();
+                        return;
+                    case PauseChoice.Restart:
+                        StartMatch(setup);
+                        return;
+                    case PauseChoice.Leave:
+                        OpenTitle();
+                        controllers.ClearPresses();
+                        return;
+                    case PauseChoice.SwitchMode:
+                        people[0].Team.OnePlayer = pause.OnePlayer = !pause.OnePlayer;
+                        changed = true;
+                        break;
+                }
+            }
+            if (changed) screen.Show(pause);
+        }
+
+        // ---------------------------------------------------------------- drawing
+
         void LateUpdate()
         {
+            float step = state == State.Paused ? 0 : Time.deltaTime;
             beach.Update(Time.time);
+            UpdateShownPlayer();
+            bool showing = shownView != null;
             foreach (Player p in match.Players)
-                views[p.Id].Update(match.Ball, p == human.Active, Time.deltaTime);
+            {
+                views[p.Id].Visible = !showing;
+                if (!showing) views[p.Id].Update(match.Ball, MarkOf(p), step);
+            }
 
             Vector3 at = match.Ball.Position.ToUnity();
             Vector3 speed = match.Ball.Velocity.ToUnity();
+            ball.gameObject.SetActive(!showing);
+            ballShadow.gameObject.SetActive(!showing);
             ball.position = at;
-            ball.Rotate(new Vector3(speed.z, 0, -speed.x) * (40 * Time.deltaTime), Space.World);
+            if (step > 0) ball.Rotate(new Vector3(speed.z, 0, -speed.x) * (40 * step), Space.World);
             ballShadow.position = new Vector3(at.x, 0.014f, at.z);
 
             float t = match.Ball.TimeToFallTo(Ball.Radius);
-            bool showLanding = match.Phase == Phase.Rally && !float.IsNaN(t) && t > 0;
+            bool showLanding = !demo && !showing && match.Phase == Phase.Rally && !float.IsNaN(t) && t > 0;
             landing.gameObject.SetActive(showLanding);
             if (showLanding)
             {
@@ -113,13 +392,16 @@ namespace Volleyball.Game
                 landing.localScale = Vector3.one * Mathf.Lerp(0.35f, 1.3f, Mathf.Clamp01(t / 1.5f));
             }
 
-            aim.gameObject.SetActive(human.Aiming);
-            if (human.Aiming)
+            for (int i = 0; i < aims.Length; i++)
             {
-                Vector3 spot = human.AimSpot.ToUnity();
-                aim.position = new Vector3(spot.x, 0.03f, spot.z);
-                aimMaterial.color = human.Shot != HitKind.Hard ? new Color(0.2f, 0.75f, 1f) : new Color(1f, 0.25f, 0.15f);
+                bool aiming = !showing && i < people.Count && people[i].Team.Aiming;
+                aims[i].gameObject.SetActive(aiming);
+                if (!aiming) continue;
+                Vector3 spot = people[i].Team.AimSpot.ToUnity();
+                aims[i].position = new Vector3(spot.x, 0.03f, spot.z);
+                aimMaterials[i].color = people[i].Team.Shot != HitKind.Hard ? new Color(0.2f, 0.75f, 1f) : new Color(1f, 0.25f, 0.15f);
             }
+            if (showing) return;
 
             float target = Mathf.Clamp(at.x, -5, 5) * 0.35f;
             cameraX = Mathf.Lerp(cameraX, target, 1 - Mathf.Exp(-3 * Time.deltaTime));
@@ -127,7 +409,41 @@ namespace Volleyball.Game
             view.transform.LookAt(new Vector3(cameraX * 0.7f, 1.3f, -0.5f));
         }
 
-        void OnGUI() => hud.Draw(pad.UsingKeyboard);
+        Color? MarkOf(Player p)
+        {
+            foreach (Person person in people)
+                if (person.Team.Active == p) return person.Color;
+            return null;
+        }
+
+        /// <summary>While someone is choosing a player, that player stands on the court and looks at the camera.</summary>
+        void UpdateShownPlayer()
+        {
+            int want = state == State.Menu ? menu.Shown : -1;
+            if (want != shown || (want >= 0 && menu.ShownTeam != shownTeam))
+            {
+                shownView?.Remove();
+                shownView = null;
+                shown = want;
+                shownTeam = menu.ShownTeam;
+                if (want >= 0)
+                {
+                    shownPlayer = new Player(0, 1, Roster.Players[want].Stats) { Position = ShowSpot };
+                    shownView = new PlayerView(shownPlayer, transform, TeamColor(shownTeam));
+                }
+            }
+            if (shownView == null) return;
+            // Off to the left of centre, to stand between the list and the ratings.
+            view.transform.position = new Vector3(0.12f, 1.45f, ShowSpot.Z - 4.3f);
+            view.transform.LookAt(new Vector3(0.12f, 1.02f, ShowSpot.Z));
+            var toCamera = new Ball { Position = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4) };
+            shownView.Update(toCamera, null, Time.deltaTime);
+        }
+
+        void OnGUI()
+        {
+            if (state == State.Playing && Event.current.type == EventType.Repaint) hud.Draw(controllers.Device);
+        }
 
         void BuildCamera()
         {
@@ -148,13 +464,16 @@ namespace Volleyball.Game
             stripe.localScale = new Vector3(1.02f, 0.35f, 1.02f);
 
             GameObject shadow = Materials.Shape(PrimitiveType.Cylinder, transform, Materials.Unlit(new Color(0.35f, 0.28f, 0.2f)), "Ball shadow");
-            shadow.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            shadow.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
             ballShadow = shadow.transform;
             ballShadow.localScale = new Vector3(0.26f, 0.003f, 0.26f);
 
             landing = Ring("Landing ring", Materials.Unlit(Color.white));
-            aimMaterial = Materials.Unlit(Color.red);
-            aim = Ring("Aim marker", aimMaterial);
+            for (int i = 0; i < aims.Length; i++)
+            {
+                aimMaterials[i] = Materials.Unlit(Color.red);
+                aims[i] = Ring("Aim marker", aimMaterials[i]);
+            }
         }
 
         Transform Ring(string name, Material material)
@@ -165,7 +484,7 @@ namespace Volleyball.Game
             ring.loop = true;
             ring.widthMultiplier = 0.06f;
             ring.sharedMaterial = material;
-            ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ring.shadowCastingMode = ShadowCastingMode.Off;
             const int points = 40;
             ring.positionCount = points;
             for (int i = 0; i < points; i++)

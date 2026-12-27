@@ -1,33 +1,61 @@
-# Volleyball Game
+# Beach Volleyball
+
+A 2v2 beach volleyball game with timing-based controls, in the style of NBA 2K. Made with Unity 6.7 (URP) and C#.
+
+Play the computer, team up with a friend, or play against them. Use a PS5 controller, an Xbox controller, the keyboard or an iPhone.
+
+## What's in it
+- **Timing decides everything.** Press or release in the green for a perfect pass, set, hit or serve. A bad one goes wide, short or into the net.
+- **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
+- **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
+- **One or two people.** Play both teammates yourself, or each control one.
+- **A phone is a controller.** Scan the code on the screen. There is no app to install.
 
 ## Run it
-1. In Unity Hub, create a project from the **Universal 3D** template (made for Unity 6.7 LTS).
-2. Drag the `Assets/Volleyball` folder into the project's **Assets** panel.
-3. Press **Play**. The game builds the court itself, in any scene.
+Open this folder as a project in Unity 6.7 LTS and press **Play** in any scene.
+
+To make the Windows game, choose **Volleyball > Build the Windows game**. It goes in the `Build` folder.
 
 ## Controls
-| Action | Keyboard | Xbox | PS5 |
-|---|---|---|---|
-| Move and aim | WASD | Left stick | Left stick |
-| Pass or set (press when the bar is in the green) | J | A | Cross |
-| Serve or hard hit (hold, release in the green) | K | X | Square |
-| Roll shot (hold, release in the green) | L | B | Circle |
-| Cut shot (same, with the stick sideways) | L + A/D | B + stick | Circle + stick |
-| Poke (tap, no timing needed) | L | B | Circle |
-| Quick set (add a sideways stick for a shoot set) | Shift + J | RB + A | R1 + Cross |
-| Dive (stick picks the direction) | Space | Y | Triangle |
-| Block (near the net) | K | X | Square |
-| Switch player | Q | LB | L1 |
-| Play one or both teammates | T | D-pad up | D-pad up |
-| Restart | R | Menu | Options |
+The pause screen shows these for whichever controller you're using.
 
-While you hold a hit, a marker shows where it will land: red for hard, blue for a roll shot.
+| Action | Keyboard | Xbox | PS5 | iPhone |
+|---|---|---|---|---|
+| Move and aim | WASD | Left stick | Left stick | Left thumb |
+| Pass or set (press in the green) | J | A | Cross | Pass |
+| Serve or hard hit (hold, release in the green) | K | X | Square | Hit |
+| Roll shot (hold, release in the green) | L | B | Circle | Soft |
+| Cut shot (same, aiming left or right) | L + A/D | B + stick | Circle + stick | Soft + thumb |
+| Poke (tap, no timing needed) | L | B | Circle | Soft |
+| Quick set (aim left or right for a shoot set) | Shift + J | RB + A | R1 + Cross | Quick set |
+| Dive (goes the way you steer) | Space | Y | Triangle | Dive |
+| Block (near the net) | K | X | Square | Hit |
+| Switch player | Q | LB | L1 | Switch |
+| Play one or both teammates | T | D-pad up | D-pad up | On the pause screen |
+| Pause | Esc | Menu | Options | Pause |
 
-You control both players, and control jumps to whoever should play the ball. Let go of the stick and your player runs to the ball. Switching by hand keeps you on that player for the rally, and the computer plays your teammate.
+## How it's built
+| Folder | What it does |
+|---|---|
+| `Assets/Volleyball/Core` | Rules, ball flight, timing, ratings, computer players and body animation |
+| `Assets/Volleyball/Beach` | The sand, sea, sky and palm trees, all made in code |
+| `Assets/Volleyball/Screens` | Menus, the pause screen and the QR code |
+| `Assets/Volleyball/Phone` | The small web server and page that turn a phone into a controller |
+| `Assets/Volleyball/Game` | The Unity side: drawing, sound, controllers and the match loop |
+| `Tools/Players` | Python that builds the player models |
+| `Tests` | Checks that run without Unity |
 
-## Layout
-- `Assets/Volleyball/Core`: rules, ball physics, timing, ratings and computer players. No Unity code.
-- `Assets/Volleyball/Game`: court, players, camera, controllers, sound and on-screen display.
-- `Tests`: plays thousands of points without Unity. Run `dotnet run -c Release` in that folder.
+- **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
+- **Ball flight is solved, not guessed.** Each touch works out the exact launch speed that clears the net and lands on the target. Timing and ratings then add the error.
+- **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
+- **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 
-Set and hit types are cards in `Assets/Volleyball/Core/Moves.cs`. Player ratings are in `StarterPlayers` in `Assets/Volleyball/Game/VolleyballGame.cs`.
+Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
+
+### Change things
+- Player ratings: `Assets/Volleyball/Core/Roster.cs`
+- Set and hit types: `Assets/Volleyball/Core/Moves.cs`
+- How players look: `Tools/Players/players.py`, then follow the note at the top of `build_players.py`
+
+## Credits
+Player bodies start from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, which is public domain (CC0). Outfits, hair, textures and everything else were made for this game.

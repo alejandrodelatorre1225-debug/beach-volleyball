@@ -1,0 +1,7 @@
+{
+    "name": "Volleyball.Phone",
+    "rootNamespace": "Volleyball.Phone",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

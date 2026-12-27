@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Volleyball.Screens;
+
+// Draws the pause screen into a list, to check its layout and preview it without Unity.
+class Recorder : ISurface
+{
+    public readonly List<string> Html = new List<string>();
+    public readonly List<(string text, float x, float right, float y, float bottom)> Texts = new List<(string, float, float, float, float)>();
+    static string Css(Tint t) => $"rgba({t.R * 255:F0},{t.G * 255:F0},{t.B * 255:F0},{t.A})";
+
+    public void Box(float x, float y, float w, float h, float corner, Tint c) =>
+        Html.Add($"<div style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;border-radius:{corner}px;background:{Css(c)}'></div>");
+
+    public void Text(string text, float x, float y, float w, float h, int size, bool bold, Align align, Tint c)
+    {
+        Html.Add($"<div style='left:{x}px;top:{y}px;width:{w}px;line-height:{h}px;height:{h}px;font-size:{size}px;font-weight:{(bold ? 700 : 400)};text-align:{align.ToString().ToLower()};color:{Css(c)}'>{text}</div>");
+        float width = Measure(text, size, bold);
+        float left = align == Align.Center ? x + (w - width) / 2 : x;
+        Texts.Add((text, left, left + width, y, y + h));
+    }
+
+    // Close to Arial's average letter widths.
+    public float Measure(string text, int size, bool bold) => text.Sum(c =>
+        " il.,'I".Contains(c) ? .27f : "fjrt[]-".Contains(c) ? .34f : "mwMW".Contains(c) ? .86f : char.IsUpper(c) ? .70f : .55f) * size * (bold ? 1.05f : 1f);
+}
+
+static class ScreenTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        bool overlap = false, outside = false;
+        foreach (Device device in Enum.GetValues(typeof(Device)))
+        {
+            var recorder = new Recorder();
+            var screen = new PauseScreen { Score = "You 10, CPU 12" };
+            screen.Open(device);
+            screen.Draw(recorder);
+            var t = recorder.Texts;
+            foreach (var a in t)
+            {
+                outside |= a.x < 0 || a.right > 1770 || a.bottom > 980;
+                foreach (var b in t)
+                    if (!a.Equals(b) && a.y == b.y && a.x < b.x && a.right > b.x - 4) { overlap = true; Console.WriteLine($"   overlap: {a.text} / {b.text}"); }
+            }
+        }
+        check(!overlap && !outside, "pause screen text fits, for every controller");
+        var menu = new PauseScreen();
+        menu.MoveSelection(-1);
+        bool wraps = menu.Choose() == PauseChoice.Leave;
+        check(wraps && menu.Point(300, 440) && menu.Choose() == PauseChoice.Resume, "menu selection wraps around and follows the mouse");
+    }
+
+    public static string Page(Recorder recorder) =>
+        "<html><style>body{margin:0;width:1920px;height:1080px;overflow:hidden;background:url(a.png) center/cover;font-family:Arial,'Liberation Sans'}div{position:absolute;white-space:nowrap}</style>" + string.Join("\n", recorder.Html) + "</html>";
+
+    public static void Save(string path, Device device)
+    {
+        var recorder = new Recorder();
+        var screen = new PauseScreen { Score = "You 3, CPU 2" };
+        screen.Open(device);
+        screen.Draw(recorder);
+        File.WriteAllText(path, Page(recorder));
+    }
+}

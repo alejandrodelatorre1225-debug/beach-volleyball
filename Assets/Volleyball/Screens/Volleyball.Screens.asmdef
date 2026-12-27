@@ -1,0 +1,7 @@
+{
+    "name": "Volleyball.Screens",
+    "rootNamespace": "Volleyball.Screens",
+    "references": ["Volleyball.Core"],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}
