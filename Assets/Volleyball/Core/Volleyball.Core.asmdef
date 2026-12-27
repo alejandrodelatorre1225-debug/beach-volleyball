@@ -1,0 +1,7 @@
+{
+    "name": "Volleyball.Core",
+    "rootNamespace": "Volleyball.Core",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

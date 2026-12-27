@@ -1,0 +1,147 @@
+using System;
+using System.Numerics;
+
+namespace Volleyball.Core
+{
+    /// <summary>One person's controller, already turned into court directions.</summary>
+    public struct PadState
+    {
+        public Vector2 Stick;       // X is court right, Y is toward the other side, as team 0 sees it
+        public bool PassPressed;
+        public bool AttackHeld;
+        public bool Soft;
+        public bool DivePressed;
+        public bool Quick;
+        public bool SwitchPressed;
+        public bool ModePressed;
+    }
+
+    /// <summary>
+    /// Lets one person play both teammates, or stay as one of them.
+    /// Playing both: control jumps to whoever should play the ball next.
+    /// Staying as one: the computer plays the teammate, including its passes, sets, hits and serves.
+    /// </summary>
+    public class HumanTeam
+    {
+        const float StickDeadZone = 0.2f;
+        const float TapSeconds = 0.2f;
+
+        readonly Match match;
+        readonly int team;
+        readonly ComputerPlayer[] helpers = new ComputerPlayer[2];
+        int seenTouch = -1;
+        bool stayThisRally;
+        bool wasServing;
+        bool poking;
+        float softHeld;
+
+        public Player Active { get; private set; }
+        /// <summary>True if the person chose to stay as one player for the whole match.</summary>
+        public bool OnePlayer { get; private set; }
+        /// <summary>True while the computer is playing the teammate's touches.</summary>
+        public bool TeammatePlays => OnePlayer || stayThisRally;
+        /// <summary>True while the person is loading a hit or serve.</summary>
+        public bool Aiming => Active.IsLoadingAttack || Active.Pose == Pose.ServeLoad;
+        /// <summary>Where a perfectly timed hit or serve would land.</summary>
+        public Vector3 AimSpot { get; private set; }
+        public HitKind Shot { get; private set; }
+        /// <summary>How hard the player runs to the ball when the stick is let go. 0 turns the help off.</summary>
+        public float RunAssist = 0.85f;
+
+        public HumanTeam(Match match, int team, int seed)
+        {
+            this.match = match;
+            this.team = team;
+            for (int i = 0; i < 2; i++) helpers[i] = new ComputerPlayer(match, match.TeamPlayer(team, i), seed + i);
+            Active = match.TeamPlayer(team, 0);
+        }
+
+        /// <summary>Fills in the inputs for both players on this team.</summary>
+        public void Apply(PadState pad, PlayerInput[] inputs)
+        {
+            if (pad.ModePressed) OnePlayer = !OnePlayer;
+            ChooseActive(pad.SwitchPressed);
+
+            Player mate = match.Teammate(Active);
+            PlayerInput help = helpers[mate.Id % 2].Think();
+            // The teammate always blocks alone. Unless the person is staying as one player, they make every other play.
+            bool ourBall = match.Phase != Phase.Rally || match.BallComingTo(team);
+            if (ourBall && !TeammatePlays)
+            {
+                help.PassPressed = false;
+                help.AttackHeld = false;
+            }
+            inputs[mate.Id] = help;
+
+            bool stickUsed = pad.Stick.Length() > StickDeadZone;
+            Vector2 stick = stickUsed ? pad.Stick : Vector2.Zero;
+            bool aiming = Active.Pose == Pose.SetArmed;
+            Vector2 move = stick;
+            if ((!stickUsed || aiming) && match.Phase == Phase.Rally)
+                move = helpers[Active.Id % 2].PositionMove() * RunAssist;
+
+            float forward = -Court.Side(team);
+            var aim = new Vector2(stick.X, stick.Y * forward);
+            bool attackHeld = ChooseShot(pad, aim);
+            AimSpot = match.Phase == Phase.Serving ? Match.AimPoint(team, aim) : Match.HitTarget(Active, Shot, aim);
+            inputs[Active.Id] = new PlayerInput
+            {
+                Move = move,
+                Aim = aim,
+                PassPressed = pad.PassPressed,
+                AttackHeld = attackHeld,
+                Hit = Shot,
+                DivePressed = pad.DivePressed,
+                QuickSet = pad.Quick
+            };
+        }
+
+        /// <summary>
+        /// Works out the type of hit. Holding the soft button is a roll shot, or a cut shot with the stick to the side.
+        /// Tapping it is a poke, which finishes by itself. Returns whether the hit is still being held.
+        /// </summary>
+        bool ChooseShot(PadState pad, Vector2 aim)
+        {
+            if (!Active.IsLoadingAttack) poking = false;
+            bool tapped = !pad.AttackHeld && softHeld > 0 && softHeld < TapSeconds;
+            if (tapped && Active.IsLoadingAttack) poking = true;
+            softHeld = pad.AttackHeld && pad.Soft ? softHeld + Match.TickSeconds : 0;
+
+            if (poking)
+            {
+                Shot = HitKind.Poke;
+                return match.TimeToAttack(Active) > 0;
+            }
+            if (pad.AttackHeld)
+                Shot = !pad.Soft ? HitKind.Hard : Math.Abs(aim.X) > 0.7f && aim.Y < 0.5f ? HitKind.Cut : HitKind.Roll;
+            return pad.AttackHeld;
+        }
+
+        void ChooseActive(bool switchPressed)
+        {
+            bool serving = match.Phase == Phase.Serving;
+            if (serving && !wasServing)
+            {
+                stayThisRally = false;
+                seenTouch = -1;
+                if (match.Server.Team == team && !OnePlayer) Active = match.Server;
+            }
+            wasServing = serving;
+
+            if (switchPressed)
+            {
+                // Picking a player means the person wants to stay there, so the teammate covers the rest of the rally.
+                Active = match.Teammate(Active);
+                stayThisRally = true;
+            }
+            if (serving || TeammatePlays || seenTouch == match.TouchCount) return;
+
+            seenTouch = match.TouchCount;
+            Player first = match.TeamPlayer(team, 0), second = match.TeamPlayer(team, 1);
+            if (match.BallComingTo(team))
+                Active = helpers[0].ShouldPlayBall(first) ? first : second;
+            else
+                Active = helpers[0].IsBlocker(first) ? second : first;
+        }
+    }
+}

@@ -1,0 +1,679 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Volleyball.Core
+{
+    public enum Phase { Serving, Rally, PointOver }
+    public enum Touch { Serve, Pass, Set, FreeBall, Spike, SoftShot, Block }
+    public enum PointReason { LandedIn, Out }
+
+    public struct TouchEvent
+    {
+        public Touch Touch;
+        /// <summary>Name of the move, such as "Quick set".</summary>
+        public string Move;
+        public Grade Grade;
+        public Player Player;
+        /// <summary>Seconds from the ideal moment. Negative is early.</summary>
+        public float Error;
+    }
+
+    /// <summary>
+    /// The rules and physics of a 2v2 beach rally. It does not use Unity, so it can be tested on its own.
+    /// Call Step with one input per player at a fixed rate.
+    /// </summary>
+    public class Match
+    {
+        public const float TickSeconds = 1f / 120f;
+        public const float ServeMeterSeconds = 1.0f;
+        public const float ServeSweetSpot = 0.8f;
+        const float PassHeight = 0.9f;
+        const float SetHeight = 2.1f;
+        const float ArmReach = 0.95f;
+        const float DiveArmReach = 0.85f;
+        const float DiveSeconds = 0.4f;
+        const float DiveHeight = 0.6f;
+        const float HardHitSpeed = 14f;
+        const float HitReach = 1.05f;
+        const float PassArmSeconds = 0.55f;
+        const float LateHitSeconds = 0.18f;
+
+        public readonly Player[] Players;
+        public readonly Ball Ball = new Ball();
+        public readonly int[] Score = new int[2];
+        public Phase Phase { get; private set; }
+        public float Time { get; private set; }
+        public int ServingTeam { get; private set; }
+        public Player Server { get; private set; }
+        public int[] Touches { get; } = new int[2];
+        public Player LastToucher { get; private set; }
+        public Touch LastTouch { get; private set; }
+        public int LastTouchTeam { get; private set; }
+        public float LastTouchTime { get; private set; }
+        /// <summary>Goes up on every touch, so other code can tell when the ball changed direction.</summary>
+        public int TouchCount { get; private set; }
+        public int PointWinner { get; private set; }
+        public PointReason PointReason { get; private set; }
+        public float ServeMeter { get; private set; }
+        public int RallyTouches { get; private set; }
+
+        public event Action<TouchEvent> Touched;
+        public event Action PointEnded;
+
+        readonly Random random;
+        readonly int[] nextServer = new int[2];
+        float phaseTimer;
+        bool crossedOutside;
+
+        /// <param name="stats">Four players: two for team 0, then two for team 1.</param>
+        public Match(IReadOnlyList<PlayerStats> stats, int seed)
+        {
+            if (stats.Count != 4) throw new ArgumentException("A 2v2 match needs four players.", nameof(stats));
+            random = new Random(seed);
+            Players = new Player[4];
+            for (int i = 0; i < 4; i++) Players[i] = new Player(i, i / 2, stats[i]);
+            StartServe(0);
+        }
+
+        public Player Teammate(Player p) => Players[p.Id ^ 1];
+        public Player TeamPlayer(int team, int index) => Players[team * 2 + index];
+
+        /// <summary>A player can't touch the ball twice in a row, except right after a block.</summary>
+        public bool CanTouch(Player p) =>
+            Phase == Phase.Rally && Touches[p.Team] < 3 && (LastToucher != p || LastTouch == Touch.Block);
+
+        /// <summary>True if the ball will come down on this team's side.</summary>
+        public bool BallComingTo(int team)
+        {
+            if (Phase != Phase.Rally) return false;
+            float t = Ball.TimeToFallTo(PassHeight);
+            float z = float.IsNaN(t) || t < 0 ? Ball.Position.Z : Ball.At(t).Z;
+            return Court.TeamAt(z) == team;
+        }
+
+        public float PassContactHeight(Player p) => Touches[p.Team] == 1 ? SetHeight : PassHeight;
+
+        /// <summary>Seconds until the best moment to press pass. Negative once it has gone by.</summary>
+        public float TimeToPass(Player p)
+        {
+            float t = Ball.TimeToFallTo(PassContactHeight(p));
+            // A low ball never reaches setting height, so it is played as a pass.
+            return float.IsNaN(t) ? Ball.TimeToFallTo(PassHeight) : t;
+        }
+
+        /// <summary>Height where this player would hit the current ball.</summary>
+        public float AttackHeight(Player p) =>
+            Math.Max(1.7f, Math.Min(p.Stats.SpikeHeight, Ball.ApexHeight - 0.05f));
+
+        /// <summary>Seconds until the best moment to release a hit.</summary>
+        public float TimeToAttack(Player p)
+        {
+            // Once the ball is below the jump, judge against the full height so a late swing still counts as late.
+            float full = Ball.TimeToFallTo(p.Stats.SpikeHeight);
+            return float.IsNaN(full) ? Ball.TimeToFallTo(AttackHeight(p)) : full;
+        }
+
+        public void Step(PlayerInput[] inputs)
+        {
+            const float dt = TickSeconds;
+            Time += dt;
+            phaseTimer += dt;
+
+            foreach (Player p in Players) Move(p, inputs[p.Id], dt);
+
+            switch (Phase)
+            {
+                case Phase.Serving:
+                    StepServe(inputs[Server.Id], dt);
+                    break;
+                case Phase.Rally:
+                    foreach (Player p in Players)
+                    {
+                        if (Phase != Phase.Rally) break;
+                        Act(p, inputs[p.Id]);
+                    }
+                    MoveBall(dt);
+                    break;
+                case Phase.PointOver:
+                    if (Ball.Position.Y > Ball.Radius) Ball.Step(dt);
+                    if (Ball.Position.Y < Ball.Radius) Ball.Position.Y = Ball.Radius;
+                    if (phaseTimer > 2.2f) StartServe(PointWinner);
+                    break;
+            }
+
+            foreach (Player p in Players) p.WasAttackHeld = inputs[p.Id].AttackHeld;
+        }
+
+        // ---------------------------------------------------------------- serving
+
+        void StartServe(int team)
+        {
+            if (Time > 0 && team != ServingTeam) nextServer[team] ^= 1;
+            ServingTeam = team;
+            Phase = Phase.Serving;
+            phaseTimer = 0;
+            ServeMeter = 0;
+            RallyTouches = 0;
+            crossedOutside = false;
+            Touches[0] = Touches[1] = 0;
+            LastToucher = null;
+            Server = TeamPlayer(team, nextServer[team]);
+
+            foreach (Player p in Players)
+            {
+                float side = Court.Side(p.Team);
+                p.ClearActions();
+                p.Pose = Pose.Ready;
+                p.Recovery = 0;
+                p.Velocity = Vector2.Zero;
+                p.VerticalSpeed = 0;
+                p.Position = p == Server
+                    ? new Vector3(1.5f, 0, side * (Court.HalfLength + 0.5f))
+                    : p.Team == team
+                        ? new Vector3(0, 0, side * 1.5f)
+                        : new Vector3(p.Id % 2 == 0 ? -2f : 2f, 0, side * 5f);
+            }
+            HoldBall();
+        }
+
+        void HoldBall()
+        {
+            Ball.Position = Server.Position + new Vector3(0.3f, 1.2f, -0.2f * Court.Side(Server.Team));
+            Ball.Velocity = Vector3.Zero;
+        }
+
+        void StepServe(PlayerInput input, float dt)
+        {
+            bool loading = Server.Pose == Pose.ServeLoad;
+            if (!loading)
+            {
+                HoldBall();
+                if (input.AttackHeld && phaseTimer > 0.3f)
+                {
+                    Server.Pose = Pose.ServeLoad;
+                    ServeMeter = 0;
+                }
+                return;
+            }
+
+            ServeMeter += dt / ServeMeterSeconds;
+            float toss = Math.Min(ServeMeter / ServeSweetSpot, 1f);
+            Ball.Position = Server.Position + new Vector3(0.15f, 1.2f + 1.5f * MathF.Sin(toss * MathF.PI / 2), 0);
+            if (input.AttackHeld && ServeMeter < 1.1f) return;
+
+            float error = (ServeMeter - ServeSweetSpot) * ServeMeterSeconds;
+            // The meter is steady and easy to read, so serves use a tighter window than hits.
+            Grade grade = Timing.Judge(error, 0.7f * PlayerStats.WindowScale(Server.Stats.Accuracy));
+            Vector3 target = Scatter(AimPoint(Server.Team, input.Aim), Server.Stats.HitScatter * Timing.ScatterFactor(grade));
+            float speed = Server.Stats.ServeSpeed * Timing.PowerFactor(grade);
+            Ball.Position.Y = 2.7f;
+            Ball.Velocity = Ball.LaunchOverNet(Ball.Position, target, speed, 0.2f + NetError(grade, Server.Stats));
+            Phase = Phase.Rally;
+            phaseTimer = 0;
+            RecordTouch(Server, Touch.Serve, "Serve", grade, error);
+            Touches[Server.Team] = 3;   // the serving team may not play its own serve
+            Swing(Server, 0.25f);
+        }
+
+        // ---------------------------------------------------------------- players
+
+        void Move(Player p, PlayerInput input, float dt)
+        {
+            p.PoseTimer += dt;
+            if (p.Recovery > 0)
+            {
+                p.Recovery -= dt;
+                if (p.Recovery <= 0 && !p.Airborne) p.Pose = Pose.Ready;
+            }
+
+            if (p.Airborne)
+            {
+                p.Position.Y += p.VerticalSpeed * dt - 0.5f * Ball.Gravity * dt * dt;
+                p.VerticalSpeed -= Ball.Gravity * dt;
+                if (p.Position.Y <= 0)
+                {
+                    p.Position.Y = 0;
+                    p.VerticalSpeed = 0;
+                    p.Pose = Pose.Ready;
+                    p.BlockUsed = false;
+                    p.Recovery = Math.Max(p.Recovery, 0.12f);
+                }
+            }
+
+            bool servingStill = Phase == Phase.Serving && p == Server;
+            Vector2 wish = input.Move;
+            if (wish.LengthSquared() > 1) wish = Vector2.Normalize(wish);
+            wish *= p.Stats.MaxSpeed;
+            float accel = p.Stats.Acceleration;
+
+            if (p.DiveTime > 0)
+            {
+                p.DiveTime -= dt;
+                wish = p.Velocity;
+            }
+            else if (p.AttackLoading)
+            {
+                // The approach steers itself under the ball. The stick aims the hit instead.
+                float t = TimeToAttack(p);
+                if (!float.IsNaN(t) && t > 0)
+                {
+                    Vector3 spot = Ball.At(t);
+                    spot.Z += Court.Side(p.Team) * 0.35f;
+                    Vector2 to = new Vector2(spot.X - p.Position.X, spot.Z - p.Position.Z);
+                    wish = LimitLength(to / Math.Max(t, 0.05f), p.Stats.MaxSpeed);
+                }
+                if (p.Airborne) accel *= 0.35f;
+            }
+            else if (p.Airborne)
+            {
+                wish = p.Velocity;
+            }
+            else if (p.Recovery > 0 || servingStill)
+            {
+                wish = Vector2.Zero;
+            }
+            else if (p.PassArmed)
+            {
+                wish *= 0.6f;
+            }
+
+            p.Velocity += LimitLength(wish - p.Velocity, accel * dt);
+            p.Position.X += p.Velocity.X * dt;
+            p.Position.Z += p.Velocity.Y * dt;
+
+            float limitX = Court.HalfWidth + Court.FreeZone;
+            float limitZ = Court.HalfLength + Court.FreeZone;
+            p.Position.X = Math.Clamp(p.Position.X, -limitX, limitX);
+            p.Position.Z = p.Team == 0
+                ? Math.Clamp(p.Position.Z, -limitZ, -0.3f)
+                : Math.Clamp(p.Position.Z, 0.3f, limitZ);
+        }
+
+        void Act(Player p, PlayerInput input)
+        {
+            bool attackPressed = input.AttackHeld && !p.WasAttackHeld;
+            bool busy = p.Recovery > 0;
+
+            if (p.DiveTime > 0) { StepDive(p, input); return; }
+            if (p.AttackLoading) { StepAttack(p, input); return; }
+            if (input.DivePressed && !busy && !p.Airborne) { StartDive(p, input); return; }
+            if (p.PassArmed) { StepPass(p, input); return; }
+            if (busy || p.Airborne) return;
+
+            bool ours = BallComingTo(p.Team);
+            if (input.PassPressed && CanTouch(p) && ours)
+            {
+                p.PassArmed = true;
+                p.PassPressTime = Time;
+                p.QuickSet = false;
+                p.Pose = Touches[p.Team] == 1 ? Pose.SetArmed : Pose.PassArmed;
+                p.PoseTimer = 0;
+                StepPass(p, input);
+            }
+            else if (attackPressed && ours && CanTouch(p))
+            {
+                p.AttackLoading = true;
+                p.AttackReleased = false;
+                p.Pose = Pose.AttackLoad;
+                p.PoseTimer = 0;
+            }
+            else if (attackPressed && Math.Abs(p.Position.Z) < 1.6f)
+            {
+                p.Pose = Pose.Block;
+                p.PoseTimer = 0;
+                p.BlockUsed = false;
+                p.VerticalSpeed = MathF.Sqrt(2 * Ball.Gravity * p.Stats.JumpHeight * 0.85f);
+            }
+        }
+
+        void StepPass(Player p, PlayerInput input)
+        {
+            if (!CanTouch(p) || Court.TeamAt(Ball.Position.Z) != p.Team && !BallComingTo(p.Team)) { p.ClearActions(); return; }
+
+            p.QuickSet |= input.QuickSet;
+            float timeLeft = TimeToPass(p);
+            bool ready = !float.IsNaN(timeLeft) && timeLeft <= 0 && Court.TeamAt(Ball.Position.Z) == p.Team;
+            float dx = Ball.Position.X - p.Position.X, dz = Ball.Position.Z - p.Position.Z;
+            float distance = MathF.Sqrt(dx * dx + dz * dz);
+
+            if (ready && Ball.Position.Y > 0.15f && distance <= ArmReach)
+            {
+                float idealTime = Time + timeLeft;
+                float error = p.PassPressTime - idealTime;
+                bool setting = Touches[p.Team] == 1;
+                float window = PlayerStats.WindowScale(setting ? p.Stats.Setting : p.Stats.Passing);
+                if (setting) window *= Moves.Get(ChooseSet(p, input)).Window;
+                PlayPass(p, input, Timing.Judge(error, window), error, false);
+                return;
+            }
+            if (Time - p.PassPressTime > PassArmSeconds)
+            {
+                p.ClearActions();
+                p.Recovery = 0.2f;
+            }
+        }
+
+        static SetKind ChooseSet(Player p, PlayerInput input)
+        {
+            if (!p.QuickSet) return SetKind.High;
+            return Math.Abs(input.Aim.X) > 0.5f ? SetKind.Shoot : SetKind.Quick;
+        }
+
+        void StartDive(Player p, PlayerInput input)
+        {
+            Vector2 direction = input.Move;
+            if (direction.Length() < 0.2f)
+            {
+                float t = Ball.TimeToFallTo(DiveHeight);
+                Vector3 at = Ball.At(float.IsNaN(t) ? 0 : Math.Max(0, t));
+                direction = new Vector2(at.X - p.Position.X, at.Z - p.Position.Z);
+            }
+            if (direction.Length() < 0.05f) direction = new Vector2(0, -Court.Side(p.Team));
+            p.ClearActions();
+            p.Velocity = Vector2.Normalize(direction) * (p.Stats.DiveDistance / DiveSeconds);
+            p.DiveTime = DiveSeconds;
+            p.Recovery = DiveSeconds + 0.6f;
+            p.Pose = Pose.Dive;
+            p.PoseTimer = 0;
+        }
+
+        void StepDive(Player p, PlayerInput input)
+        {
+            if (!CanTouch(p) || Court.TeamAt(Ball.Position.Z) != p.Team) return;
+            if (Ball.Position.Y > DiveHeight || Ball.Velocity.Y > 0) return;
+            float dx = Ball.Position.X - p.Position.X, dz = Ball.Position.Z - p.Position.Z;
+            float distance = MathF.Sqrt(dx * dx + dz * dz);
+            if (distance > DiveArmReach) return;
+            // A dive is judged on how close it gets, because there is no time to line anything up.
+            Grade grade = distance < DiveArmReach * 0.6f ? Grade.Good : Grade.Okay;
+            PlayPass(p, input, grade, 0, true);
+        }
+
+        void PlayPass(Player p, PlayerInput input, Grade grade, float error, bool dive)
+        {
+            int touchNumber = Touches[p.Team] + 1;
+            bool setting = touchNumber == 2;
+            float incoming = Ball.Velocity.Length();
+            // A hard hit is tough to control, even with good timing.
+            if (incoming > HardHitSpeed && grade != Grade.Perfect) grade = Timing.Worse(grade);
+
+            float side = Court.Side(p.Team);
+            float scatter = Timing.ScatterFactor(grade) * (setting ? p.Stats.SetScatter : p.Stats.PassScatter);
+            if (!setting) scatter *= 0.7f + Math.Max(0, incoming - 9f) * p.Stats.HardHitPenalty;
+
+            Touch touch;
+            string name;
+            Vector3 target;
+            float apex;
+            if (touchNumber == 3)
+            {
+                touch = Touch.FreeBall;
+                name = "Free ball";
+                target = AimPoint(p.Team, input.Aim);
+                apex = 4.6f;
+            }
+            else if (setting)
+            {
+                touch = Touch.Set;
+                SetKind kind = dive ? SetKind.High : ChooseSet(p, input);
+                SetMove move = Moves.Get(kind);
+                name = move.Name;
+                float x;
+                if (kind == SetKind.Shoot) x = Math.Sign(input.Aim.X) * 3.3f;
+                else if (kind == SetKind.Quick) x = Math.Clamp(p.Position.X + input.Aim.X * 1.5f, -2.5f, 2.5f);
+                else if (Math.Abs(input.Aim.X) > 0.3f) x = input.Aim.X * 3f;
+                else x = Math.Clamp(Teammate(p).Position.X, -3f, 3f);
+                target = new Vector3(x, 2.6f, side * move.NetDistance);
+                apex = move.Apex;
+                scatter *= move.Scatter;
+            }
+            else
+            {
+                touch = Touch.Pass;
+                name = "Pass";
+                target = new Vector3(Math.Clamp(p.Position.X * 0.35f, -1.5f, 1.5f), SetHeight, side * 2.2f);
+                apex = grade == Grade.Bad ? 3.6f : 4.8f;
+            }
+
+            Ball.Position.Y = Math.Max(Ball.Position.Y, 0.3f);
+            Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(target, scatter), apex);
+            p.PassArmed = false;
+            RecordTouch(p, touch, dive ? "Dive" : name, grade, error);
+            if (dive) return;       // already sliding
+            p.PoseTimer = 0;
+            p.Recovery = 0.15f;
+        }
+
+        void StepAttack(Player p, PlayerInput input)
+        {
+            if (!CanTouch(p) || !BallComingTo(p.Team)) { p.ClearActions(); return; }
+
+            // Remember the shot type, so letting go of the button to swing doesn't change it.
+            if (input.AttackHeld) p.Hit = input.Hit;
+
+            float t = TimeToAttack(p);
+            if (float.IsNaN(t)) { p.ClearActions(); return; }
+
+            if (!p.AttackReleased && !input.AttackHeld)
+            {
+                if (t > 0.35f)
+                {
+                    p.ClearActions();   // let go before the jump: call off the hit
+                    return;
+                }
+                p.AttackReleased = true;
+                p.AttackReleaseTime = Time;
+            }
+
+            // Jump so the top of the jump meets the ball.
+            float jump = Math.Max(0, AttackHeight(p) - p.Stats.StandingReach + 0.1f);
+            float takeoffSpeed = MathF.Sqrt(2 * Ball.Gravity * jump);
+            if (!p.Airborne && jump > 0.05f && t <= takeoffSpeed / Ball.Gravity && t > 0)
+                p.VerticalSpeed = takeoffSpeed;
+
+            bool swing = p.AttackReleased || t < -LateHitSeconds;
+            if (!swing || t > 0) return;
+
+            float idealTime = Time + t;
+            float error = (p.AttackReleased ? p.AttackReleaseTime : Time) - idealTime;
+            float dx = Ball.Position.X - p.Position.X, dz = Ball.Position.Z - p.Position.Z;
+            if (dx * dx + dz * dz > HitReach * HitReach || Ball.Position.Y < 1.2f)
+            {
+                p.AttackLoading = false;
+                Swing(p, 0.35f);        // swing and miss
+                return;
+            }
+            PlayAttack(p, input, error);
+        }
+
+        void PlayAttack(Player p, PlayerInput input, float error)
+        {
+            HitMove move = Moves.Get(p.Hit);
+            Grade grade = move.AutoTimed
+                ? Grade.Good
+                : Timing.Judge(error, move.Window * PlayerStats.WindowScale(p.Stats.Accuracy));
+            float scatter = p.Stats.HitScatter * Timing.ScatterFactor(grade) * move.Scatter;
+            Vector3 target = Scatter(HitTarget(p, p.Hit, input.Aim), scatter);
+            float speed = move.Speed > 0 ? move.Speed : p.Stats.SpikeSpeed * Timing.PowerFactor(grade);
+            float clearance = move.Clearance + NetError(grade, p.Stats);
+            Ball.Velocity = Ball.LaunchOverNet(Ball.Position, target, speed, clearance);
+            p.AttackLoading = false;
+            RecordTouch(p, p.Hit == HitKind.Hard ? Touch.Spike : Touch.SoftShot, move.Name, grade, error);
+            Swing(p, 0.2f);
+        }
+
+        void Swing(Player p, float recovery)
+        {
+            p.Pose = Pose.Swing;
+            p.PoseTimer = 0;
+            p.Recovery = recovery;
+        }
+
+        // ---------------------------------------------------------------- ball
+
+        void MoveBall(float dt)
+        {
+            Vector3 before = Ball.Position;
+            Ball.Step(dt);
+            if (before.Z < 0 != Ball.Position.Z < 0) CrossNet(before);
+            if (Phase == Phase.Rally && Ball.Position.Y <= Ball.Radius) Land();
+        }
+
+        void CrossNet(Vector3 before)
+        {
+            float f = before.Z / (before.Z - Ball.Position.Z);
+            Vector3 at = Vector3.Lerp(before, Ball.Position, f);
+
+            if (TryBlock(at)) return;
+
+            bool insideNet = Math.Abs(at.X) < Court.HalfWidth + 0.3f;
+            if (insideNet && at.Y < Court.NetTop + Ball.Radius * 0.5f && at.Y > Court.NetBottom)
+            {
+                float side = before.Z < 0 ? -1f : 1f;
+                Ball.Position = new Vector3(at.X, at.Y, side * 0.12f);
+                Ball.Velocity = new Vector3(Ball.Velocity.X * 0.3f, Ball.Velocity.Y * 0.2f, side * 0.7f);
+                return;
+            }
+            // Under the net, or around the antennas, counts as out.
+            if (Math.Abs(at.X) > Court.HalfWidth || at.Y <= Court.NetBottom) crossedOutside = true;
+        }
+
+        bool TryBlock(Vector3 at)
+        {
+            if (LastTouch == Touch.Serve || LastTouch == Touch.Block) return false;
+            int team = 1 - LastTouchTeam;
+            for (int i = 0; i < 2; i++)
+            {
+                Player p = TeamPlayer(team, i);
+                if (p.Pose != Pose.Block || !p.Airborne || p.BlockUsed || Math.Abs(p.Position.Z) > 1.2f) continue;
+                if (at.Y > p.Stats.StandingReach + p.Position.Y + 0.12f) continue;
+                float offset = Math.Abs(at.X - p.Position.X);
+                if (offset > p.Stats.BlockHalfWidth) continue;
+
+                p.BlockUsed = true;
+                float lift = p.Position.Y / (p.Stats.JumpHeight * 0.85f);
+                float centered = 1 - offset / p.Stats.BlockHalfWidth;
+                float over = Math.Clamp((p.Stats.StandingReach + p.Position.Y + 0.12f - at.Y) / 0.5f, 0, 1);
+                float quality = 0.25f * lift + 0.25f * centered + 0.25f * over + 0.35f * p.Stats.BlockStrength
+                    - 0.03f * (Ball.Velocity.Length() - 17f);
+                float mySide = Court.Side(team);
+                Grade grade = quality > 0.75f ? Grade.Perfect : quality > 0.55f ? Grade.Good : Grade.Okay;
+                Touches[0] = Touches[1] = 0;
+                if (grade == Grade.Perfect)
+                {
+                    Ball.Position = new Vector3(at.X, at.Y, -mySide * 0.15f);
+                    Ball.Velocity = new Vector3(Range(-1.5f, 1.5f), -3f, -mySide * Range(3f, 6f));
+                }
+                else
+                {
+                    Ball.Position = new Vector3(at.X, at.Y, mySide * 0.15f);
+                    Ball.Velocity = new Vector3(Range(-2f, 2f), Range(3.5f, 6f), mySide * Range(1.5f, 4.5f));
+                }
+                RecordTouch(p, Touch.Block, "Block", grade, 0);
+                // A beach block counts as a touch, but only if the ball stays on the blocker's side.
+                if (grade == Grade.Perfect) Touches[team] = 0;
+                return true;
+            }
+            return false;
+        }
+
+        void Land()
+        {
+            Ball.Position.Y = Ball.Radius;
+            bool good = Court.IsIn(Ball.Position) && !crossedOutside;
+            PointReason = good ? PointReason.LandedIn : PointReason.Out;
+            PointWinner = good ? 1 - Court.TeamAt(Ball.Position.Z) : 1 - LastTouchTeam;
+            Score[PointWinner]++;
+            Ball.Velocity = Vector3.Zero;
+            Phase = Phase.PointOver;
+            phaseTimer = 0;
+            foreach (Player p in Players) p.ClearActions();
+            PointEnded?.Invoke();
+        }
+
+        void RecordTouch(Player p, Touch touch, string move, Grade grade, float error)
+        {
+            Touches[p.Team]++;
+            Touches[1 - p.Team] = 0;
+            LastToucher = p;
+            LastTouch = touch;
+            LastTouchTeam = p.Team;
+            LastTouchTime = Time;
+            TouchCount++;
+            RallyTouches++;
+            Touched?.Invoke(new TouchEvent { Touch = touch, Move = move, Grade = grade, Player = p, Error = error });
+        }
+
+        // ---------------------------------------------------------------- helpers
+
+        /// <summary>Turns an aim direction into a landing spot on the other side.</summary>
+        public static Vector3 AimPoint(int team, Vector2 aim)
+        {
+            float x = Math.Clamp(aim.X, -1, 1) * 3.3f;
+            float depth = 5f + Math.Clamp(aim.Y, -1, 1) * 2.3f;
+            return new Vector3(x, Ball.Radius, -Court.Side(team) * depth);
+        }
+
+        /// <summary>Where a perfectly timed hit would land.</summary>
+        public static Vector3 HitTarget(Player p, HitKind kind, Vector2 aim)
+        {
+            HitMove move = Moves.Get(kind);
+            float x = Math.Clamp(aim.X, -1, 1) * 3.3f;
+            if (kind == HitKind.Cut) x = aim.X < 0 ? -3.4f : 3.4f;
+            if (kind == HitKind.Poke) x = Math.Clamp(p.Position.X + aim.X * 2f, -3.4f, 3.4f);
+            float depth = move.Depth + Math.Clamp(aim.Y, -1, 1) * move.DepthRange;
+            return new Vector3(x, Ball.Radius, -Court.Side(p.Team) * depth);
+        }
+
+        /// <summary>Puts the match in the middle of a rally, so a test can check one play.</summary>
+        internal void SetUpRally(Vector3 ball, Vector3 velocity, int team, int touches, Player lastToucher)
+        {
+            Phase = Phase.Rally;
+            Ball.Position = ball;
+            Ball.Velocity = velocity;
+            Touches[team] = touches;
+            Touches[1 - team] = 0;
+            LastToucher = lastToucher;
+            LastTouch = Touch.Pass;
+            LastTouchTeam = lastToucher.Team;
+            LastTouchTime = Time;
+            TouchCount++;
+            foreach (Player p in Players) p.ClearActions();
+        }
+
+        /// <summary>A mistimed hit loses height at the net, so it can catch the tape.</summary>
+        float NetError(Grade grade, PlayerStats stats)
+        {
+            float size = stats.HitScatter / 1.2f;
+            switch (grade)
+            {
+                case Grade.Perfect: return 0f;
+                case Grade.Good: return Range(-0.12f, 0.2f) * size;
+                case Grade.Okay: return Range(-0.35f, 0.45f) * size;
+                default: return Range(-0.8f, 0.9f) * size;
+            }
+        }
+
+        Vector3 Scatter(Vector3 target, float radius)
+        {
+            target.X += Gaussian() * radius * 0.6f;
+            target.Z += Gaussian() * radius * 0.6f;
+            return target;
+        }
+
+        float Range(float min, float max) => min + (float)random.NextDouble() * (max - min);
+
+        float Gaussian()
+        {
+            double u = 1 - random.NextDouble(), v = random.NextDouble();
+            return (float)(Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * v));
+        }
+
+        static Vector2 LimitLength(Vector2 v, float max)
+        {
+            float length = v.Length();
+            return length > max ? v * (max / length) : v;
+        }
+    }
+}
