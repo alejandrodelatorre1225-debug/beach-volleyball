@@ -23,6 +23,33 @@ static class ModelTests
                 $"{card.Id}'s model is sound: {tall:0.00} m tall with hair, {m.Triangles.Length / 3} triangles");
         }
 
+        // Every mix of built player has its files, and hair, hats and glasses move with the body.
+        string parts = Path.Combine(Folder, "../Parts");
+        var parted = new System.Collections.Generic.Dictionary<string, PlayerModel>();
+        PlayerModel Part(string file) => parted.TryGetValue(file, out PlayerModel m) ? m : parted[file] = PlayerModel.Read(File.ReadAllBytes(Path.Combine(parts, file + "-model.bytes")));
+        bool whole = true, fits = true;
+        int most = 0;
+        foreach (bool woman in new[] { false, true })
+            foreach (ShirtStyle shirt in Enum.GetValues(typeof(ShirtStyle)))
+                foreach (ShortsStyle shorts in Enum.GetValues(typeof(ShortsStyle)))
+                    foreach (HairStyle hair in Enum.GetValues(typeof(HairStyle)))
+                        foreach (HeadStyle head in Enum.GetValues(typeof(HeadStyle)))
+                        {
+                            var p = new CustomPlayer { Woman = woman, Shirt = shirt, Shorts = shorts, Hair = hair, Head = head, Glasses = true, HeightCm = 205, Build = 4, Face = 3 };
+                            var files = PlayerPaint.Files(p);
+                            most = Math.Max(most, files.Sum(f => Part(f).Triangles.Length / 3));
+                            foreach (string file in files)
+                            {
+                                PlayerModel m = Part(file);
+                                whole &= File.Exists(Path.Combine(parts, file + "-texture.bytes")) && m.ShapeCount == PlayerPaint.Shape(p).Length && m.Triangles.All(i => i < m.Points.Length);
+                                for (int b = 0; b < Skeleton.Count; b++) fits &= Vector3.Distance(m.Rest[b], Part(files[0]).Rest[b]) < 0.002f;
+                            }
+                        }
+        PlayerModel built = Part("male-tank-long").Shaped(PlayerPaint.Shape(new CustomPlayer { Build = 5 }), 2.05f);
+        float top = built.Points.Max(p => p.Y);
+        check(whole && fits && most < 24000, $"every mix of built player has its parts, on the same bones ({most} triangles at most)");
+        check(Math.Abs(top - 2.05f) < 0.05f, $"a built player is as tall as they were set to be ({top:0.00} m for 2.05 m)");
+
         // Watch the computer play, and check the bodies stay whole and reach the ball.
         var match = new Match(new[] { 0, 1, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), 8);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();

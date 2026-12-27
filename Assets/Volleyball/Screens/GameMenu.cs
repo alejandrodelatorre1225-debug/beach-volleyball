@@ -5,10 +5,10 @@ using Volleyball.Core;
 
 namespace Volleyball.Screens
 {
-    public enum MenuPage { Title, Join, Pick, Settings, Phone, Controls, Result }
+    public enum MenuPage { Title, Join, Pick, Settings, MyPlayers, Builder, Phone, Controls, Result }
 
     /// <summary>
-    /// Every menu outside a match: the title, joining, choosing players, match settings, connecting a phone and the result.
+    /// Every menu outside a match: the title, joining, choosing players, match settings, building players, connecting a phone and the result.
     /// It holds no Unity code. The game passes in presses, and reads what was chosen from the events.
     /// </summary>
     public class GameMenu : IScreen
@@ -19,13 +19,19 @@ namespace Volleyball.Screens
         public MenuPage Page { get; private set; } = MenuPage.Title;
         /// <summary>The controller each person joined with, in order.</summary>
         public readonly List<(int id, string name)> People = new List<(int, string)>();
-        /// <summary>The roster place of the player to show in 3D, or -1.</summary>
-        public int Shown => Page == MenuPage.Pick ? cursor : -1;
+        /// <summary>The player to show in 3D, or nothing.</summary>
+        public PlayerCard Shown =>
+            Page == MenuPage.Pick ? Roster.Players[cursor]
+            : Page == MenuPage.MyPlayers && mine.Selected < Roster.Custom.Count ? Roster.Find(Roster.Custom[mine.Selected].Id)
+            : Page == MenuPage.Builder ? Builder.Player.ToCard() : null;
         /// <summary>The team that is choosing, so the 3D player wears the right colours.</summary>
-        public int ShownTeam => Math.Min(picked, 3) / 2;
+        public int ShownTeam => Page == MenuPage.Pick ? Math.Min(picked, 3) / 2 : 0;
+        public readonly BuilderScreen Builder = new BuilderScreen();
 
         public event Action<MatchSetup> Started;
         public event Action PhoneOpened, WindowChanged, Quit;
+        /// <summary>Called when a built player should be written to disk, or removed from it.</summary>
+        public event Action<CustomPlayer> Saved, Removed;
 
         // Filled in by the game.
         public string PhoneAddress;
@@ -33,12 +39,14 @@ namespace Volleyball.Screens
         public int PhonesConnected;
         public bool FullScreen = true;
 
-        readonly ButtonColumn title = new ButtonColumn(130, 330, 620, 80, 16,
-            "Play the computer", "Team up with a friend", "Play against a friend", "Use an iPhone as a controller", "Controls", Look.WindowLabel(true), "Quit");
+        readonly ButtonColumn title = new ButtonColumn(130, 300, 620, 74, 12,
+            "Play the computer", "Team up with a friend", "Play against a friend", "My players", "Use an iPhone as a controller", "Controls", Look.WindowLabel(true), "Quit");
         readonly ButtonColumn result = new ButtonColumn(130, 700, 430, 80, 16, "Play again", "Choose players", "Main menu");
-        readonly ButtonColumn names;
+        readonly ButtonColumn mine = new ButtonColumn(110, 280, 480, 78, 14);
+        ButtonColumn names;
         readonly int[] picks = new int[4];
         int cursor, picked, row;
+        readonly Random random = new Random();
         Device device;
         QrCode code;
         string codeText;
@@ -51,14 +59,27 @@ namespace Volleyball.Screens
 
         public GameMenu()
         {
-            names = new ButtonColumn(110, 250, 400, 78, 14, Roster.Players.Select(p => p.FullName).ToArray());
+            ListPlayers();
+            Builder.Done += FinishBuilding;
+            Builder.Deleted += DeleteBuilt;
+        }
+
+        /// <summary>Call after the roster changes. A long list gets smaller buttons.</summary>
+        public void ListPlayers()
+        {
+            float pitch = Math.Min(92, 600f / Roster.Players.Length), gap = pitch * 0.15f;
+            names = new ButtonColumn(110, 250, 400, pitch - gap, gap, Roster.Players.Select(p => p.FullName).ToArray());
+            var labels = Roster.Custom.Select(p => $"{p.Overall}  {p.FullName}").ToList();
+            if (labels.Count < Roster.MostCustom) labels.Add("Build a new player");
+            mine.Labels = labels.ToArray();
+            mine.Selected = Math.Min(mine.Selected, labels.Count - 1);
         }
 
         /// <summary>Set before drawing, so help text names the right buttons.</summary>
         public Device Device
         {
             get => device;
-            set => device = value;
+            set => device = Builder.Device = value;
         }
 
         public void OpenTitle()
@@ -84,6 +105,8 @@ namespace Volleyball.Screens
                 case MenuPage.Result: result.Move(step); break;
                 case MenuPage.Settings: row = (row + step + RowCount) % RowCount; break;
                 case MenuPage.Pick: MoveCursor(step); break;
+                case MenuPage.MyPlayers: mine.Move(step); break;
+                case MenuPage.Builder: Builder.Move(step); break;
             }
         }
 
@@ -92,10 +115,12 @@ namespace Volleyball.Screens
             if (Page == MenuPage.Pick) MoveCursor(step);
             else if (Page == MenuPage.Controls) Device = ControlsPanel.Next(Device, step);
             else if (Page == MenuPage.Settings) Change(step);
+            else if (Page == MenuPage.Builder) Builder.Side(step);
         }
 
         /// <param name="person">Which controller pressed the button. People join with their own controller.</param>
-        public void Confirm(int person, string name)
+        /// <param name="mouse">True for a click, which acts on what the mouse is over.</param>
+        public void Confirm(int person, string name, bool mouse = false)
         {
             switch (Page)
             {
@@ -111,6 +136,10 @@ namespace Volleyball.Screens
                     else if (result.Selected == 1) OpenPick();
                     else OpenTitle();
                     break;
+                case MenuPage.MyPlayers:
+                    Build(mine.Selected < Roster.Custom.Count ? Roster.Custom[mine.Selected] : BuilderScreen.Fresh(random));
+                    break;
+                case MenuPage.Builder: Builder.Confirm(mouse); break;
                 case MenuPage.Phone:
                 case MenuPage.Controls: OpenTitle(); break;
             }
@@ -133,6 +162,7 @@ namespace Volleyball.Screens
                     Page = MenuPage.Pick;
                     cursor = names.Selected = picks[--picked];
                     break;
+                case MenuPage.Builder: Builder.Back(); break;
                 case MenuPage.Title: break;
                 default: OpenTitle(); break;
             }
@@ -145,6 +175,8 @@ namespace Volleyball.Screens
             {
                 case MenuPage.Title: return title.Point(x, y);
                 case MenuPage.Result: return result.Point(x, y);
+                case MenuPage.MyPlayers: return mine.Point(x, y);
+                case MenuPage.Builder: return Builder.Point(x, y);
                 case MenuPage.Pick:
                     int before = names.Selected;
                     if (!names.Point(x, y)) return false;
@@ -187,13 +219,51 @@ namespace Volleyball.Screens
                     Page = MenuPage.Join;
                     break;
                 case 3:
+                    ListPlayers();
+                    Page = MenuPage.MyPlayers;
+                    break;
+                case 4:
                     Page = MenuPage.Phone;
                     PhoneOpened?.Invoke();
                     break;
-                case 4: Page = MenuPage.Controls; break;
-                case 5: WindowChanged?.Invoke(); break;
+                case 5: Page = MenuPage.Controls; break;
+                case 6: WindowChanged?.Invoke(); break;
                 default: Quit?.Invoke(); break;
             }
+        }
+
+        // ---------------------------------------------------------------- built players
+
+        /// <summary>Opens the builder for a new player or one from the list.</summary>
+        public void Build(CustomPlayer player)
+        {
+            Page = MenuPage.Builder;
+            Builder.Open(player);
+        }
+
+        void FinishBuilding()
+        {
+            CustomPlayer player = Builder.Player;
+            if (!Roster.Custom.Contains(player)) Roster.Custom.Add(player);
+            Roster.Refresh();
+            ListPlayers();
+            mine.Selected = Roster.Custom.IndexOf(player);
+            Page = MenuPage.MyPlayers;
+            Saved?.Invoke(player);
+        }
+
+        void DeleteBuilt()
+        {
+            string[] before = Setup.Picks.Select(i => Roster.Players[i].Id).ToArray();
+            bool saved = Roster.Custom.Remove(Builder.Player);
+            Roster.Refresh();
+            // The players after this one moved up. Anyone who had picked this one gets somebody free.
+            for (int i = 0; i < before.Length; i++) Setup.Picks[i] = Array.FindIndex(Roster.Players, p => p.Id == before[i]);
+            for (int i = 0; i < before.Length; i++)
+                if (Setup.Picks[i] < 0) Setup.Picks[i] = Enumerable.Range(0, Roster.Players.Length).First(p => !Setup.Picks.Contains(p));
+            ListPlayers();
+            Page = MenuPage.MyPlayers;
+            if (saved) Removed?.Invoke(Builder.Player);
         }
 
         void Join(int person, string name)
@@ -264,14 +334,16 @@ namespace Volleyball.Screens
             {
                 case MenuPage.Title:
                     surface.Box(-2000, -2000, 2880, 5080, 0, new Tint(0x07182B, 0.72f));
-                    Look.Title(surface, "Beach Volleyball", null, 130, 150);
-                    title.Labels[5] = Look.WindowLabel(FullScreen);
+                    Look.Title(surface, "Beach Volleyball", null, 130, 130);
+                    title.Labels[6] = Look.WindowLabel(FullScreen);
                     title.Draw(surface);
-                    Help(surface, 130, title.Bottom + 10, "to choose", null);
+                    Help(surface, 130, title.Bottom + 6, "to choose", null);
                     break;
                 case MenuPage.Join: DrawJoin(surface); break;
                 case MenuPage.Pick: DrawPick(surface); break;
                 case MenuPage.Settings: DrawSettings(surface); break;
+                case MenuPage.MyPlayers: DrawMine(surface); break;
+                case MenuPage.Builder: Builder.Draw(surface); break;
                 case MenuPage.Phone: DrawPhone(surface); break;
                 case MenuPage.Controls:
                     Look.Cover(surface, Look.Backdrop);
@@ -327,7 +399,7 @@ namespace Volleyball.Screens
             surface.Box(110, 110, 64, 8, 4, slot < 2 ? Look.Home : Look.Away);
             names.Draw(surface);
             for (int i = 0; i < Roster.Players.Length; i++)
-                if (Taken(i)) surface.Box(110, 250 + i * 92, 400, 78, 14, new Tint(0x07182B, 0.7f));
+                if (Taken(i)) names.Dim(surface, i);
             Help(surface, 110, names.Bottom + 6, "to choose", "to go back");
 
             // The four places
@@ -336,14 +408,29 @@ namespace Volleyball.Screens
                 float x = 110 + i * 285 + (i > 1 ? 30 : 0);
                 surface.Box(x, 900, 265, 90, 16, i == slot ? Look.Sun : new Tint(0x0E2740, 0.92f));
                 surface.Box(x, 900, 10, 90, 5, i < 2 ? Look.Home : Look.Away);
-                string name = i < picked ? Roster.Players[picks[i]].Id : i == slot ? card.Id : "";
-                surface.Text(name, x + 30, 900, 220, 90, 30, true, Align.Left, i == slot ? Look.Dark : Look.White);
+                string name = i < picked ? Roster.Players[picks[i]].ShortName : i == slot ? card.ShortName : "";
+                Look.Fitted(surface, name, x + 30, 900, 220, 90, 30, i == slot ? Look.Dark : Look.White);
             }
 
-            // Ratings
+            DrawRatings(surface, card);
+        }
+
+        void DrawMine(ISurface surface)
+        {
+            surface.Box(-2000, -2000, 2700, 5080, 0, new Tint(0x07182B, 0.72f));
+            surface.Box(110, 110, 64, 8, 4, Look.Sun);
+            surface.Text("My players", 110, 126, 560, 70, 52, true, Align.Left, Look.White);
+            surface.Text(Roster.Custom.Count == 0 ? "Build a player to use in any match." : "Choose one to change them.", 110, 200, 560, 40, 26, false, Align.Left, Look.Soft);
+            mine.Draw(surface);
+            Help(surface, 110, mine.Bottom + 6, "to choose", "to go back");
+            if (Shown != null) DrawRatings(surface, Shown);
+        }
+
+        static void DrawRatings(ISurface surface, PlayerCard card)
+        {
             const float left = 1290, width = 520;
             surface.Box(left, 110, width, 760, 26, Look.Panel);
-            surface.Text(card.FullName, left + 36, 134, width - 150, 56, 38, true, Align.Left, Look.White);
+            Look.Fitted(surface, card.FullName, left + 36, 134, width - 180, 56, 38, Look.White);
             surface.Text(card.Role, left + 36, 188, width - 150, 38, 26, false, Align.Left, Look.Sun);
             surface.Text(card.Overall.ToString(), left + width - 136, 134, 100, 80, 60, true, Align.Right, Look.White);
             surface.Text($"{card.Stats.HeightMeters:0.00} m tall. {card.BestAt}.", left + 36, 236, width - 60, 36, 23, false, Align.Left, Look.Soft);
@@ -359,15 +446,14 @@ namespace Volleyball.Screens
                 surface.Text(label, left + 36, y, 250, 36, 25, false, Align.Left, Look.White);
                 surface.Text(value.ToString(), left + width - 136, y, 100, 36, 27, true, Align.Right, Look.White);
                 surface.Box(left + 36, y + 40, width - 72, 10, 5, Look.Idle);
-                surface.Box(left + 36, y + 40, (width - 72) * value / 99f, 10, 5,
-                    value >= 90 ? new Tint(0x46D17F) : value >= 75 ? Look.Sun : value >= 60 ? new Tint(0xF2994A) : new Tint(0xE5604C));
+                surface.Box(left + 36, y + 40, (width - 72) * value / 99f, 10, 5, Look.Rated(value));
             }
         }
 
         void DrawSettings(ISurface surface)
         {
             Look.Cover(surface, Look.Backdrop);
-            Look.Title(surface, "Match settings", $"{Setup.Card(0).Id} and {Setup.Card(1).Id} against {Setup.Card(2).Id} and {Setup.Card(3).Id}", SettingsX, 150);
+            Look.Title(surface, "Match settings", $"{Setup.Card(0).ShortName} and {Setup.Card(1).ShortName} against {Setup.Card(2).ShortName} and {Setup.Card(3).ShortName}", SettingsX, 150);
             for (int i = 0; i < RowCount; i++)
             {
                 float y = SettingsY + i * SettingsRow;

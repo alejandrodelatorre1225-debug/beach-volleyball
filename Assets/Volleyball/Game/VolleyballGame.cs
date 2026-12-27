@@ -40,7 +40,9 @@ namespace Volleyball.Game
         PlayerView[] views;
         PlayerView shownView;
         Player shownPlayer;
-        int shown = -1, shownTeam;
+        string shown;           // which player stands on the court in the menus, and in which colours
+        float shownFor;
+        Vector3 showFrom, showAt;
         Hud hud;
         ScreenView screen;
         Sounds sounds;
@@ -70,6 +72,10 @@ namespace Volleyball.Game
             BuildBall();
             sounds = new Sounds(gameObject);
             screen = new ScreenView(transform);
+            BuiltPlayers.LoadAll();
+            menu.ListPlayers();
+            menu.Saved += player => { if (!touring) BuiltPlayers.Save(player); };
+            menu.Removed += player => { if (!touring) BuiltPlayers.Delete(player); };
             menu.Started += StartMatch;
             menu.PhoneOpened += OpenPhones;
             menu.Quit += Quit;
@@ -80,6 +86,12 @@ namespace Volleyball.Game
         }
 
         void OnDestroy() => controllers.Dispose();
+
+        /// <summary>Closing the window in the middle of building keeps the player.</summary>
+        void OnApplicationQuit()
+        {
+            if (state == State.Menu && menu.Page == MenuPage.Builder) menu.Back();
+        }
 
         // ---------------------------------------------------------------- starting matches
 
@@ -157,7 +169,7 @@ namespace Volleyball.Game
             owedTime = 0;
             if (views != null) foreach (PlayerView old in views) old.Remove();
             views = new PlayerView[4];
-            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2));
+            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2), setup.Card(i).Custom);
         }
 
         static Color TeamColor(int team) => team == 0 ? GameColors.Home : GameColors.Away;
@@ -215,6 +227,21 @@ namespace Volleyball.Game
         void UpdateMenu(MenuInput press)
         {
             MenuPage page = menu.Page;
+            bool typing = page == MenuPage.Builder && menu.Builder.Typing;
+            string typed = controllers.TakeTyped();
+            if (typing)
+            {
+                foreach (char letter in typed)
+                    if (letter == '\b') menu.Builder.Erase();
+                    else menu.Builder.Type(letter);
+                // Letters are also menu keys, so only Enter, Escape, a click and another controller's buttons do anything.
+                bool letters = typed.Length > 0 && typed != "\r" && typed != "\n" && typed != "\u001b";
+                bool finished = press.Click || !letters && (press.Confirm || press.Back);
+                if (finished) menu.Builder.StopTyping();
+                if (finished || letters) screen.Show(menu);
+                return;
+            }
+            controllers.Repeats = page == MenuPage.Builder;
             Device device = menu.Device;
             int phones = menu.PhonesConnected;
             bool changed = press.Vertical != 0 || press.Horizontal != 0 || press.Confirm || press.Back;
@@ -231,7 +258,7 @@ namespace Volleyball.Game
                 changed |= onItem || press.Click;
                 if (press.Click && onItem)
                 {
-                    menu.Confirm(-1, "Mouse");
+                    menu.Confirm(-1, "Mouse", true);
                     if (state != State.Menu) return;
                 }
             }
@@ -449,23 +476,36 @@ namespace Volleyball.Game
         /// <summary>While someone is choosing a player, that player stands on the court and looks at the camera.</summary>
         void UpdateShownPlayer()
         {
-            int want = state == State.Menu ? menu.Shown : -1;
-            if (want != shown || (want >= 0 && menu.ShownTeam != shownTeam))
+            PlayerCard want = state == State.Menu ? menu.Shown : null;
+            bool building = want != null && menu.Page == MenuPage.Builder;
+            string key = want == null ? null : want.Id + menu.ShownTeam + (want.Custom == null ? "" : want.Custom.Looks);
+            bool arriving = shown == null;
+            if (key != shown)
             {
                 shownView?.Remove();
                 shownView = null;
-                shown = want;
-                shownTeam = menu.ShownTeam;
-                if (want >= 0)
+                shown = key;
+                if (want != null)
                 {
-                    shownPlayer = new Player(0, 1, Roster.Players[want].Stats) { Position = ShowSpot };
-                    shownView = new PlayerView(shownPlayer, transform, TeamColor(shownTeam));
+                    shownPlayer = new Player(0, 1, want.Stats) { Position = ShowSpot };
+                    shownView = new PlayerView(shownPlayer, transform, TeamColor(menu.ShownTeam), want.Custom);
                 }
             }
             if (shownView == null) return;
+
+            // The builder moves in for the face, and turns the player to show the back of the hair and the shirt.
+            bool close = building && menu.Builder.CloseUp, turning = building && menu.Builder.Turning;
+            shownFor = turning ? shownFor + Time.deltaTime : 0;
+            shownView.Turn = close ? 65 * Mathf.Sin(shownFor * 0.7f) : shownFor * 35;
             // Off to the left of centre, to stand between the list and the ratings.
-            view.transform.position = new Vector3(0.12f, 1.45f, ShowSpot.Z - 4.3f);
-            view.transform.LookAt(new Vector3(0.12f, 1.02f, ShowSpot.Z));
+            float across = close ? -0.03f : 0.12f, eyes = want.Stats.HeightMeters * 0.925f;
+            var from = close ? new Vector3(across, eyes, ShowSpot.Z - 1.25f) : new Vector3(across, 1.45f, ShowSpot.Z - 4.3f);
+            var at = new Vector3(across, close ? eyes : 1.02f, ShowSpot.Z);
+            float ease = building && !arriving ? 1 - Mathf.Exp(-9 * Time.deltaTime) : 1;
+            showFrom = Vector3.Lerp(showFrom, from, ease);
+            showAt = Vector3.Lerp(showAt, at, ease);
+            view.transform.position = showFrom;
+            view.transform.LookAt(showAt);
             var toCamera = new Ball { Position = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4) };
             shownView.Update(toCamera, null, Time.deltaTime, Mood.Relaxed);
         }

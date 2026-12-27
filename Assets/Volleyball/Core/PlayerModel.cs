@@ -7,6 +7,16 @@ namespace Volleyball.Core
     /// <summary>A player's body as saved by Tools/Players/build_players.py.</summary>
     public class PlayerModel
     {
+        /// <summary>One way the body can change: what moves, how it turns, and where the bones go.</summary>
+        class Change
+        {
+            public Vector3[] Rest;
+            public float Scale;
+            public short[] Move;
+            public sbyte[] Turn;
+        }
+
+        Change[] changes = Array.Empty<Change>();
         /// <summary>Where each bone starts, in metres.</summary>
         public Vector3[] Rest;
         public Vector3[] Points, Normals;
@@ -33,7 +43,51 @@ namespace Volleyball.Core
             model.Pull = file.ReadBytes(points * 4);
             model.Triangles = new ushort[triangles * 3];
             for (int i = 0; i < model.Triangles.Length; i++) model.Triangles[i] = file.ReadUInt16();
+            if (file.BaseStream.Position == file.BaseStream.Length) return model;
+
+            model.changes = new Change[file.ReadInt32()];
+            for (int c = 0; c < model.changes.Length; c++)
+            {
+                var change = model.changes[c] = new Change
+                {
+                    Rest = ReadPoints(file, bones), Scale = file.ReadSingle(), Move = new short[points * 3], Turn = new sbyte[points * 3]
+                };
+                Buffer.BlockCopy(file.ReadBytes(points * 6), 0, change.Move, 0, points * 6);
+                Buffer.BlockCopy(file.ReadBytes(points * 3), 0, change.Turn, 0, points * 3);
+            }
             return model;
+        }
+
+        public int ShapeCount => changes.Length;
+
+        /// <summary>A copy with some of each shape mixed in, scaled to a height in metres.</summary>
+        public PlayerModel Shaped(float[] amounts, float height)
+        {
+            var shaped = new PlayerModel
+            {
+                Rest = (Vector3[])Rest.Clone(), Points = (Vector3[])Points.Clone(), Normals = (Vector3[])Normals.Clone(),
+                TexturePoints = TexturePoints, Bones = Bones, Pull = Pull, Triangles = Triangles
+            };
+            for (int c = 0; c < changes.Length; c++)
+            {
+                float amount = amounts[c], move = amount * changes[c].Scale, turn = amount / 64f;
+                if (amount == 0) continue;
+                short[] m = changes[c].Move;
+                sbyte[] t = changes[c].Turn;
+                for (int i = 0; i < Points.Length; i++)
+                {
+                    shaped.Points[i] += new Vector3(m[i * 3], m[i * 3 + 1], m[i * 3 + 2]) * move;
+                    shaped.Normals[i] += new Vector3(t[i * 3], t[i * 3 + 1], t[i * 3 + 2]) * turn;
+                }
+                for (int i = 0; i < Rest.Length; i++) shaped.Rest[i] += changes[c].Rest[i] * amount;
+            }
+            for (int i = 0; i < Points.Length; i++)
+            {
+                shaped.Points[i] *= height;
+                shaped.Normals[i] = Vector3.Normalize(shaped.Normals[i]);
+            }
+            for (int i = 0; i < Rest.Length; i++) shaped.Rest[i] *= height;
+            return shaped;
         }
 
         static Vector3[] ReadPoints(BinaryReader file, int count)

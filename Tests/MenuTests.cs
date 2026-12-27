@@ -75,8 +75,84 @@ static class MenuTests
             if (w >= 0) wins[w]++;
         }
         check(fair, $"matches end at the winning score with a two point lead ({wins[0]}-{wins[1]} over 20)");
+        Building(check);
         Friends(check);
         Phones(check);
+    }
+
+    // Points, limits, saving, and the builder used the way a person would.
+    static void Building(Action<bool, string> check)
+    {
+        var ratings = (Rating[])Enum.GetValues(typeof(Rating));
+        int cheapest = int.MaxValue, weakest = 0, fewest = 8;
+        for (int cm = CustomPlayer.ShortestCm; cm <= CustomPlayer.TallestCm; cm++)
+            for (int build = -5; build <= 5; build++)
+            {
+                var body = new CustomPlayer { HeightCm = cm, Build = build };
+                cheapest = Math.Min(cheapest, ratings.Sum(r => CustomPlayer.Cost(body.Cap(r))));
+                body.SpendRest();
+                weakest = Math.Max(weakest, body.PointsLeft);
+            }
+        check(cheapest > CustomPlayer.Pool + 50, $"no height and build can max every rating (the cheapest needs {cheapest} of {CustomPlayer.Pool} points)");
+        check(weakest < 4, "every height and build has room for the whole pool");
+        var best = new CustomPlayer();
+        foreach (Rating r in ratings) best.Change(r, 99);
+        for (int t = 0; t < CustomPlayer.Types.Length; t++)
+        {
+            var typed = new CustomPlayer();
+            typed.Become(t);
+            fewest = Math.Min(fewest, ratings.Count(r => typed[r] < 90));
+            if (typed.Overall != 99) fewest = 0;
+        }
+        check(best.Overall == 99 && fewest >= 3 && new CustomPlayer().Overall == 60, $"a 99 overall still has at least {fewest} ratings under 90");
+
+        var tall = new CustomPlayer { HeightCm = 211, Build = 5 };
+        var small = new CustomPlayer { HeightCm = 170, Build = -5 };
+        small.Change(Rating.Speed, 99);
+        int left = small.PointsLeft;
+        small.HeightCm = 211;
+        small.FitBody();
+        check(tall.Cap(Rating.Blocking) > small.Cap(Rating.Blocking) && small[Rating.Speed] == small.Cap(Rating.Speed) && small.PointsLeft > left, "growing lowers the limits and gives the points back");
+
+        var saved = BuilderScreen.Fresh(new Random(3));
+        saved.FirstName = "A=b\nc";
+        var loaded = CustomPlayer.Load(saved.Save());
+        saved.FirstName = loaded.FirstName;
+        check(loaded.Save() == saved.Save() && CustomPlayer.Load("junk") == null && CustomPlayer.Load("Id=x\nHair=99\nRatings=99,99,99,99,99,99,99,99").PointsLeft >= 0,
+            "a built player saves and loads the same, and a broken save is made safe");
+
+        // Build one, use them in a match, and delete them again.
+        int saves = 0, removes = 0;
+        var menu = new GameMenu();
+        menu.Saved += _ => saves++;
+        menu.Removed += _ => removes++;
+        menu.Move(3); menu.Confirm(0, ""); menu.Confirm(0, "");
+        BuilderScreen builder = menu.Builder;
+        menu.Move(1);
+        int speed = builder.Player[Rating.Speed];
+        menu.Side(-1);
+        bool lowered = builder.Player[Rating.Speed] == speed - 1 && builder.Player.PointsLeft > 0;
+        menu.Move(-2);          // up to the tabs
+        menu.Side(-1);          // round to the name page
+        menu.Move(1); menu.Confirm(0, "");
+        while (builder.Player.FirstName.Length > 0) builder.Erase();
+        foreach (char c in "Pat the greatest") builder.Type(c);
+        builder.StopTyping();
+        menu.Back();
+        bool listed = menu.Page == MenuPage.MyPlayers && menu.Shown.ShortName == "Pat the gre" && Roster.Players.Length == 7;
+        menu.OpenTitle(); menu.PlaySolo();
+        MatchSetup used = null;
+        menu.Started += s => used = s;
+        while (menu.Shown.Custom == null) menu.Move(1);
+        for (int i = 0; i < 5; i++) menu.Confirm(0, "");
+        bool plays = used != null && used.Card(0).Custom == builder.Player && used.Stats()[0].HeightMeters == builder.Player.HeightCm / 100f;
+        menu.OpenTitle(); menu.Confirm(0, ""); menu.Confirm(0, "");
+        menu.Move(-1); menu.Side(-1); menu.Move(-1); menu.Confirm(0, "");
+        bool asks = Roster.Custom.Count == 1;
+        menu.Confirm(0, "");
+        check(lowered && listed && plays && saves == 1, "a player can be built, named and used in a match");
+        check(asks && removes == 1 && Roster.Players.Length == 6 && menu.Setup.Picks.Distinct().Count() == 4 && menu.Setup.Picks.All(p => p >= 0 && p < 6),
+            "deleting asks twice, and matches pick somebody else");
     }
 
     // Two people on one team each drive only their own player, and two people can face each other.
@@ -132,8 +208,20 @@ static class MenuTests
             yield return ("pick" + mode, pick);
         }
         var settings = new GameMenu(); settings.Confirm(0, ""); for (int i = 0; i < 4; i++) settings.Confirm(0, ""); yield return ("settings", settings);
-        yield return ("phone", new GameMenu().Tap(m => { m.Move(3); m.Confirm(0, ""); m.PhoneAddress = "http://192.168.1.23:8080/?k=ab3de5gh"; m.PhonesConnected = 1; }));
-        yield return ("controls", new GameMenu().Tap(m => { m.Move(4); m.Confirm(0, ""); m.Side(-1); }));
+        // The longest names that can be typed, and a full list.
+        var made = new[] { ("Maximillian", "Montgomery"), ("Riley", "Okafor"), ("Jo", "Li"), ("Wolfgang", "Wimmerman"), ("Sage", "Moss"), ("Quinn", "Diaz") }
+            .Select((n, i) => new CustomPlayer { FirstName = n.Item1, LastName = n.Item2, Woman = i % 2 == 0, Hair = (HairStyle)(i + 2) }.Tap(p => p.Become(i % 5))).ToArray();
+        for (int t = 0; t < 5; t++)
+            yield return ("builder" + t, new GameMenu().Tap(m => { m.Build(made[t % 2]); m.Move(-1); for (int i = 0; i < t; i++) m.Side(1); m.Move(t == 0 ? 7 : 1); }));
+        yield return ("mine-empty", new GameMenu().Tap(m => { m.Move(3); m.Confirm(0, ""); }));
+        Roster.Custom.AddRange(made);
+        Roster.Refresh();
+        yield return ("mine", new GameMenu().Tap(m => { m.Move(3); m.Confirm(0, ""); }));
+        yield return ("pick-many", new GameMenu().Tap(m => { m.Confirm(0, ""); for (int i = 0; i < 3; i++) { m.Move(5 + i); m.Confirm(0, ""); } }));
+        Roster.Custom.Clear();
+        Roster.Refresh();
+        yield return ("phone", new GameMenu().Tap(m => { m.Move(4); m.Confirm(0, ""); m.PhoneAddress = "http://192.168.1.23:8080/?k=ab3de5gh"; m.PhonesConnected = 1; }));
+        yield return ("controls", new GameMenu().Tap(m => { m.Move(5); m.Confirm(0, ""); m.Side(-1); }));
         var match = new Match(new MatchSetup().Stats(), 5, 11);
         var stats = new MatchStats(match);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();

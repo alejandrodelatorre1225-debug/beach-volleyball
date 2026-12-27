@@ -15,28 +15,55 @@ namespace Volleyball.Game
         readonly GameObject body;
         readonly Transform marker;
         readonly Material markerMaterial;
+        /// <summary>Meshes and materials that only this player uses.</summary>
+        readonly List<Object> own = new List<Object>();
 
-        public PlayerView(Player player, Transform parent, Color team)
+        /// <summary>Degrees to turn the whole player, to show every side.</summary>
+        public float Turn;
+
+        /// <param name="built">Set for a player that someone built.</param>
+        public PlayerView(Player player, Transform parent, Color team, CustomPlayer built = null)
         {
             this.player = player;
             body = new GameObject(player.Stats.Name);
             Transform root = body.transform;
             root.SetParent(parent, false);
 
-            PlayerModel model = Models.Get(player.Stats.Name);
-            skeleton = new Skeleton(player.Stats.HeightMeters, model.Rest);
+            System.Numerics.Vector3[] rest;
+            List<(Mesh, Material)> parts;
+            if (built != null)
+            {
+                parts = BuiltPlayers.Make(built, team, out rest);
+                foreach ((Mesh mesh, Material material) in parts)
+                {
+                    own.Add(mesh);
+                    own.Add(material.mainTexture);
+                    own.Add(material);
+                }
+            }
+            else
+            {
+                rest = Models.Get(player.Stats.Name).Rest;
+                parts = new List<(Mesh, Material)> { (Models.MeshOf(player.Stats.Name), Models.MaterialOf(player.Stats.Name, team)) };
+            }
+            skeleton = new Skeleton(player.Stats.HeightMeters, rest);
             for (int i = 0; i < bones.Length; i++)
             {
                 bones[i] = new GameObject(((Bone)i).ToString()).transform;
                 bones[i].SetParent(root, false);
             }
-            var skin = body.AddComponent<SkinnedMeshRenderer>();
-            skin.sharedMesh = Models.MeshOf(player.Stats.Name);
-            skin.bones = bones;
-            skin.rootBone = bones[(int)Bone.Pelvis];
-            skin.localBounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
-            skin.quality = SkinQuality.Bone4;
-            skin.sharedMaterial = Models.MaterialOf(player.Stats.Name, team);
+            foreach ((Mesh mesh, Material material) in parts)
+            {
+                var part = new GameObject(mesh.name);
+                part.transform.SetParent(root, false);
+                var skin = part.AddComponent<SkinnedMeshRenderer>();
+                skin.sharedMesh = mesh;
+                skin.bones = bones;
+                skin.rootBone = bones[(int)Bone.Pelvis];
+                skin.localBounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
+                skin.quality = SkinQuality.Bone4;
+                skin.sharedMaterial = material;
+            }
 
             markerMaterial = Materials.Unlit(Color.white);
             GameObject disc = Materials.Shape(PrimitiveType.Cylinder, root, markerMaterial, "Marker");
@@ -49,10 +76,12 @@ namespace Volleyball.Game
         public void Update(Ball ball, Color? mark, float dt, Mood mood = Mood.Playing)
         {
             skeleton.Update(player, ball.Position, dt, mood);
+            Quaternion turn = Quaternion.AngleAxis(Turn, Vector3.up);
+            var middle = new Vector3(player.Position.X, 0, player.Position.Z);
             for (int i = 0; i < bones.Length; i++)
             {
                 System.Numerics.Quaternion q = skeleton.Rotations[i];
-                bones[i].SetPositionAndRotation(skeleton.Positions[i].ToUnity(), new Quaternion(q.X, q.Y, q.Z, q.W));
+                bones[i].SetPositionAndRotation(middle + turn * (skeleton.Positions[i].ToUnity() - middle), turn * new Quaternion(q.X, q.Y, q.Z, q.W));
             }
             marker.gameObject.SetActive(mark.HasValue);
             if (mark.HasValue) markerMaterial.color = mark.Value;
@@ -65,6 +94,34 @@ namespace Volleyball.Game
         {
             Object.Destroy(markerMaterial);
             Object.Destroy(body);
+            foreach (Object thing in own) Object.Destroy(thing);
+        }
+
+        public static Mesh ToMesh(PlayerModel model, string name)
+        {
+            int count = model.Points.Length;
+            Vector3[] points = new Vector3[count], normals = new Vector3[count];
+            var texture = new Vector2[count];
+            var pulls = new BoneWeight[count];
+            for (int i = 0; i < count; i++)
+            {
+                points[i] = model.Points[i].ToUnity();
+                normals[i] = model.Normals[i].ToUnity();
+                texture[i] = new Vector2(model.TexturePoints[i].X, model.TexturePoints[i].Y);
+                int k = i * 4;
+                pulls[i] = new BoneWeight
+                {
+                    boneIndex0 = model.Bones[k], boneIndex1 = model.Bones[k + 1], boneIndex2 = model.Bones[k + 2], boneIndex3 = model.Bones[k + 3],
+                    weight0 = model.Pull[k] / 255f, weight1 = model.Pull[k + 1] / 255f, weight2 = model.Pull[k + 2] / 255f, weight3 = model.Pull[k + 3] / 255f
+                };
+            }
+            var unposed = new Matrix4x4[Skeleton.Count];
+            for (int i = 0; i < unposed.Length; i++) unposed[i] = Matrix4x4.Translate(-model.Rest[i].ToUnity());
+            var mesh = new Mesh { name = name, vertices = points, normals = normals, uv = texture, boneWeights = pulls, bindposes = unposed };
+            mesh.SetTriangles(model.Triangles, 0);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            return mesh;
         }
 
         /// <summary>Loads each model and texture once, however many matches are played.</summary>
@@ -93,30 +150,7 @@ namespace Volleyball.Game
             public static Mesh MeshOf(string id)
             {
                 if (meshes.TryGetValue(id, out Mesh mesh)) return mesh;
-                PlayerModel model = Get(id);
-                int count = model.Points.Length;
-                Vector3[] points = new Vector3[count], normals = new Vector3[count];
-                var texture = new Vector2[count];
-                var pulls = new BoneWeight[count];
-                for (int i = 0; i < count; i++)
-                {
-                    points[i] = model.Points[i].ToUnity();
-                    normals[i] = model.Normals[i].ToUnity();
-                    texture[i] = new Vector2(model.TexturePoints[i].X, model.TexturePoints[i].Y);
-                    int k = i * 4;
-                    pulls[i] = new BoneWeight
-                    {
-                        boneIndex0 = model.Bones[k], boneIndex1 = model.Bones[k + 1], boneIndex2 = model.Bones[k + 2], boneIndex3 = model.Bones[k + 3],
-                        weight0 = model.Pull[k] / 255f, weight1 = model.Pull[k + 1] / 255f, weight2 = model.Pull[k + 2] / 255f, weight3 = model.Pull[k + 3] / 255f
-                    };
-                }
-                var unposed = new Matrix4x4[Skeleton.Count];
-                for (int i = 0; i < unposed.Length; i++) unposed[i] = Matrix4x4.Translate(-model.Rest[i].ToUnity());
-                mesh = new Mesh { name = id, vertices = points, normals = normals, uv = texture, boneWeights = pulls, bindposes = unposed };
-                mesh.SetTriangles(model.Triangles, 0);
-                mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
-                return meshes[id] = mesh;
+                return meshes[id] = ToMesh(Get(id), id);
             }
 
             public static Material MaterialOf(string id, Color team)

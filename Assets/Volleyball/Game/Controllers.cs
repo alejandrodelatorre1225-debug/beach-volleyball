@@ -45,6 +45,13 @@ namespace Volleyball.Game
         readonly List<int> gone = new List<int>();
         PhoneServer server;
         MenuInput menu;
+        int held;               // left or right on any controller this frame
+        int heldBefore;
+        float heldFor, nextRepeat;
+        string typed = "";
+
+        /// <summary>When on, holding left or right keeps going, for long lists of numbers.</summary>
+        public bool Repeats;
 
         /// <summary>The kind of controller that was used last.</summary>
         public Device Device { get; private set; } = Device.Keyboard;
@@ -64,7 +71,26 @@ namespace Volleyball.Game
             return server.Address;
         }
 
-        public void Dispose() => server?.Dispose();
+        public Controllers()
+        {
+            if (Keyboard.current != null) Keyboard.current.onTextInput += Typed;
+        }
+
+        void Typed(char letter) => typed += letter;
+
+        /// <summary>The letters typed since the last call. A backspace is '\b'.</summary>
+        public string TakeTyped()
+        {
+            string now = typed;
+            typed = "";
+            return now;
+        }
+
+        public void Dispose()
+        {
+            if (Keyboard.current != null) Keyboard.current.onTextInput -= Typed;
+            server?.Dispose();
+        }
 
         public bool Has(int id) => sources.ContainsKey(id);
 
@@ -87,11 +113,13 @@ namespace Volleyball.Game
         public MenuInput Read()
         {
             menu = new MenuInput();
+            held = 0;
             foreach (Source source in sources.Values) source.Seen = false;
             ReadKeyboard();
             foreach (Gamepad pad in Gamepad.all) ReadPad(pad);
             ReadPhones();
             ReadMouse();
+            Repeat();
 
             gone.Clear();
             foreach (KeyValuePair<int, Source> pair in sources)
@@ -162,6 +190,7 @@ namespace Volleyball.Game
             if (keys.wKey.isPressed || keys.upArrowKey.isPressed) stick.y += 1;
             if (keys.sKey.isPressed || keys.downArrowKey.isPressed) stick.y -= 1;
             source.State.Stick = Vector2.ClampMagnitude(stick, 1).ToCore();
+            if (stick.x != 0) held = stick.x > 0 ? 1 : -1;
             source.State.PassPressed |= keys.jKey.wasPressedThisFrame;
             source.State.SwitchPressed |= keys.qKey.wasPressedThisFrame;
             source.State.DivePressed |= keys.spaceKey.wasPressedThisFrame;
@@ -198,6 +227,8 @@ namespace Volleyball.Game
             source.State.AttackHeld = pad.buttonWest.isPressed || pad.buttonEast.isPressed;
             source.State.Soft = pad.buttonEast.isPressed;
 
+            if (pad.dpad.left.isPressed) held = -1;
+            if (pad.dpad.right.isPressed) held = 1;
             menu.Pause |= pad.startButton.wasPressedThisFrame;
             menu.Back |= pad.buttonEast.wasPressedThisFrame;
             if (pad.buttonSouth.wasPressedThisFrame) Confirm(pad.deviceId, source);
@@ -243,8 +274,21 @@ namespace Volleyball.Game
         {
             Vector2 before = source.StickBefore;
             source.StickBefore = stick;
+            if (Mathf.Abs(stick.x) > FlickAt) held = stick.x > 0 ? 1 : -1;
             if (Mathf.Abs(stick.y) > FlickAt && Mathf.Abs(before.y) <= FlickAt) menu.Vertical = stick.y > 0 ? -1 : 1;
             if (Mathf.Abs(stick.x) > FlickAt && Mathf.Abs(before.x) <= FlickAt) menu.Horizontal = stick.x > 0 ? 1 : -1;
+        }
+
+        /// <summary>After a short wait, a held direction counts as pressed again and again.</summary>
+        void Repeat()
+        {
+            const float wait = 0.4f, every = 0.07f;
+            heldFor = held != 0 && held == heldBefore ? heldFor + Time.unscaledDeltaTime : 0;
+            if (heldFor == 0) nextRepeat = wait;
+            heldBefore = held;
+            if (!Repeats || heldFor < nextRepeat) return;
+            nextRepeat = heldFor + every;
+            menu.Horizontal = held;
         }
 
         void ReadMouse()

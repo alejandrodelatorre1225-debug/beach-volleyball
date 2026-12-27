@@ -16,6 +16,7 @@ These come from the finished Windows game playing itself. It runs at about 170 f
 ## What's in it
 - **Timing decides everything.** Press or release in the green for a perfect pass, set, hit or serve. A bad one goes wide, short or into the net.
 - **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
+- **Build your own player.** Pick a body, height, face, hair and outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
 - **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
 - **One or two people.** Play both teammates yourself, or each control one.
 - **A phone is a controller.** Scan the code on the screen. There is no app to install.
@@ -66,6 +67,7 @@ Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
 ### Change things
 - Player ratings: `Assets/Volleyball/Core/Roster.cs`
 - Set and hit types: `Assets/Volleyball/Core/Moves.cs`
+- Skill point costs, limits and starting builds: `Assets/Volleyball/Core/CustomPlayer.cs`. Colors: `Palette.cs`. The hair, hats and clothes come from `Tools/Players/build_parts.py`
 - How players look: `Tools/Players/players.py`, then follow the note at the top of `build_players.py`
 
 ## Credits

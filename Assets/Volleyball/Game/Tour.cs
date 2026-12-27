@@ -35,13 +35,52 @@ namespace Volleyball.Game
             yield return Measure("Title, with a match behind it", report);
             yield return Picture(folder, "title");
 
+            // The builder, page by page, with players made up for the pictures. Nothing is saved during a tour.
+            Roster.Custom.Clear();
+            CustomPlayer[] made = TourPlayers();
+            Roster.Custom.AddRange(made);
+            Roster.Refresh();
+            menu.ListPlayers();
+            for (int i = 0; i < made.Length; i++)
+            {
+                menu.Build(made[i]);
+                menu.Move(-1);
+                for (int tab = 0; tab < 5; tab++)
+                {
+                    screen.Show(menu);
+                    yield return new WaitForSeconds(tab == 2 ? 1.5f : 0.8f);
+                    if (i == 0 || tab == 2 || tab == 3) yield return Picture(folder, $"builder-{i}-{tab}");
+                    menu.Side(1);
+                }
+                menu.Move(2);
+                float before = Time.realtimeSinceStartup;
+                made[i].Skin = (made[i].Skin + 1) % Palette.Skin.Length;
+                yield return null;
+                yield return null;
+                report.AppendLine($"Redrawing a built player: {(Time.realtimeSinceStartup - before) * 1000:0} ms for two frames");
+                menu.Back();
+            }
+            screen.Show(menu);
+            yield return new WaitForSeconds(0.5f);
+            yield return Picture(folder, "my-players");
+
             menu.PlaySolo();
             for (int i = 0; i < Roster.Players.Length; i++)
             {
                 screen.Show(menu);
                 yield return new WaitForSeconds(0.7f);
-                yield return Picture(folder, "player-" + Roster.Players[menu.Shown].Id);
+                yield return Picture(folder, "player-" + menu.Shown.ShortName);
                 menu.Move(1);
+            }
+
+            StartMatch(new MatchSetup { Picks = new[] { 6, 7, 8, 9 }, Points = 21 });
+            for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+            yield return new WaitForSeconds(2);
+            yield return Measure("Match with four built players", report);
+            for (int i = 0; i < 5; i++)
+            {
+                yield return new WaitForSeconds(1.3f);
+                yield return Picture(folder, "built-match-" + i);
             }
 
             StartMatch(new MatchSetup { Picks = new[] { 1, 0, 2, 4 }, Points = 21 });
@@ -96,6 +135,24 @@ namespace Volleyball.Game
             }
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();
+        }
+
+        static CustomPlayer[] TourPlayers()
+        {
+            CustomPlayer Make(string first, string last, int type, Action<CustomPlayer> look)
+            {
+                var player = new CustomPlayer { FirstName = first, LastName = last };
+                player.Become(type);
+                look(player);
+                return player;
+            }
+            return new[]
+            {
+                Make("Jordan", "Reid", 2, p => { p.Skin = 7; p.Hair = HairStyle.Afro; p.Head = HeadStyle.Headband; p.Beard = BeardStyle.Beard; p.Pattern = ShirtPattern.Sash; p.Number = 23; }),
+                Make("Quinn", "Silva", 1, p => { p.Woman = true; p.Skin = 4; p.Hair = HairStyle.Ponytail; p.HairColor = 3; p.Head = HeadStyle.Cap; p.Pattern = ShirtPattern.ChestBand; p.Number = 7; p.Face = 4; }),
+                Make("Finn", "Walsh", 0, p => { p.Skin = 1; p.Hair = HairStyle.Mohawk; p.HairColor = 5; p.Shirt = ShirtStyle.LongSleeve; p.Shorts = ShortsStyle.Long; p.Pattern = ShirtPattern.Halves; p.Number = 44; p.Face = 6; }),
+                Make("Skylar", "Kim", 3, p => { p.Woman = true; p.Skin = 2; p.Hair = HairStyle.Bun; p.HairColor = 0; p.Shirt = ShirtStyle.TShirt; p.Glasses = true; p.Pattern = ShirtPattern.Stripes; p.Number = 10; p.Face = 2; })
+            };
         }
 
         static IEnumerator Measure(string what, StringBuilder report)

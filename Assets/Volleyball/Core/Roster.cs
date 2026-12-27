@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Volleyball.Core
 {
     /// <summary>Everything about a player that you can pick: who they are, what they're good at, and which model they use.</summary>
@@ -5,16 +8,34 @@ namespace Volleyball.Core
     {
         /// <summary>Also the name of the model files in Resources/Players.</summary>
         public string Id, FullName, Role, BestAt;
+        public string ShortName;
         public PlayerStats Stats;
+        /// <summary>Set for a player that someone built.</summary>
+        public CustomPlayer Custom;
 
-        public int Overall => (Stats.Speed + Stats.Jump + Stats.Power + Stats.Accuracy + Stats.Passing + Stats.Setting
-            + Stats.Defense + Stats.Blocking + 4) / 8;
+        /// <summary>Counted the same way for everyone: by what the ratings would cost in the player builder.</summary>
+        public int Overall => CustomPlayer.OverallOf(CustomPlayer.Cost(Stats.Speed) + CustomPlayer.Cost(Stats.Jump) + CustomPlayer.Cost(Stats.Power)
+            + CustomPlayer.Cost(Stats.Accuracy) + CustomPlayer.Cost(Stats.Passing) + CustomPlayer.Cost(Stats.Setting)
+            + CustomPlayer.Cost(Stats.Defense) + CustomPlayer.Cost(Stats.Blocking));
     }
 
     public static class Roster
     {
+        public const int MostCustom = 6;
+
+        /// <summary>Everyone who can be picked: the six original players, then the ones people built.</summary>
+        public static PlayerCard[] Players { get; private set; }
+        public static readonly List<CustomPlayer> Custom = new List<CustomPlayer>();
+
+        static Roster() => Refresh();
+
+        /// <summary>Call after adding, changing or removing a built player.</summary>
+        public static void Refresh() => Players = original.Concat(Custom.Select(p => p.ToCard())).ToArray();
+
+        public static PlayerCard Find(string id) => Players.FirstOrDefault(p => p.Id == id);
+
         /// <summary>To change a player, edit the numbers here. How they look is in Tools/Players/players.py.</summary>
-        public static readonly PlayerCard[] Players =
+        static readonly PlayerCard[] original =
         {
             Card("Marcus", "Marcus Obi", "Big blocker", "Blocks and hits over the top", 2.06f,
                 speed: 62, jump: 86, power: 90, accuracy: 68, passing: 66, setting: 72, defense: 60, blocking: 96),
@@ -34,6 +55,7 @@ namespace Volleyball.Core
             int speed, int jump, int power, int accuracy, int passing, int setting, int defense, int blocking) => new PlayerCard
         {
             Id = id,
+            ShortName = id,
             FullName = fullName,
             Role = role,
             BestAt = bestAt,

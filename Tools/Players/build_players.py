@@ -271,7 +271,7 @@ def tube(path, radii, sides=10):
         y = np.cross(along, x)
         a = np.arange(sides) / sides * 2 * np.pi
         rings.append(centre + radii[i] * (np.cos(a)[:, None] * x + np.sin(a)[:, None] * y))
-    return np.concatenate(rings), [t[::-1] for t in grid(len(path), sides, True)]
+    return np.concatenate(rings), grid(len(path), sides, True)
 
 
 def step(low, high, x):
@@ -328,19 +328,22 @@ def make_hair(body, look, scale):
     top, back = head[:, 1].max(), head[:, 2].min()
     if style != 'buzz':
         cap = head_piece(body, lambda b: np.minimum(hairline(b), cap_line(b) - b[:, 1] + 0.05) if look.get('cap') else hairline(b))
-        if style in ('curly', 'short', 'swept'):
+        if style in ('curly', 'short', 'swept', 'afro', 'mohawk'):
             cap = cap.split()
         depth = np.clip(hairline(cap.base) / 0.55, 0, 1) ** 0.6
         n = cap.normals()
         up = step(7.6, 8.3, cap.base[:, 1])
         front = step(0.3, 1.2, cap.base[:, 2]) * up
         thick = {'curly': 0.030 + 0.012 * up, 'short': 0.008 + 0.013 * up, 'swept': 0.007 + 0.020 * up + 0.014 * front,
-                 'tied': 0.007 + 0.004 * up}[style]
+                 'tied': 0.007 + 0.004 * up,
+                 'afro': 0.066 + 0.018 * up, 'mohawk': 0.004 + 0.050 * up * step(0.34, 0.16, np.abs(cap.base[:, 0]))}[style]
         bumps = {'curly': 0.011 * noise(cap.p, 55) + 0.006 * noise(cap.p, 110, 2),
                  'short': 0.0035 * noise(cap.p * [1, .5, .5], 130) + 0.003 * noise(cap.p, 45, 1),
                  'swept': 0.005 * noise(cap.p * [1, .25, .25], 120) + 0.004 * noise(cap.p, 35, 1),
-                 'tied': 0.0012 * noise(cap.p * [1, .2, .2], 160)}[style]
-        cap.p = cap.p + n * ((thick + bumps) * depth + 0.0015)[:, None]
+                 'tied': 0.0012 * noise(cap.p * [1, .2, .2], 160),
+                 'afro': 0.007 * noise(cap.p, 60) + 0.005 * noise(cap.p, 120, 2),
+                 'mohawk': 0.006 * noise(cap.p * [1, 1, .4], 110) * up}[style]
+        cap.p = cap.p + n * ((thick + bumps) * depth * look.get('flat', 1) + 0.0015)[:, None]
         if style == 'swept':
             cap.p[:, 1] += 0.012 * front
             cap.p[:, 2] -= 0.010 * up * depth
@@ -370,40 +373,60 @@ def make_hair(body, look, scale):
             return 0.15 - np.abs(b[:, 1] - tilt)
         band = head_piece(body, strip)
         band.smooth(6, 0.5)
-        out = {'short': .017, 'swept': .018, 'buzz': .005, 'tied': .010, 'curly': .030}[style]
+        out = {'short': .017, 'swept': .018, 'buzz': .005, 'tied': .010, 'curly': .030, 'afro': .068, 'mohawk': .010}[style] + look.get('band_gap', 0)
         band.p = band.p + band.normals() * out
         band.hem(0.012)
         pieces.append(('band', band))
     if look.get('cap'):
-        # A cap is the top of the head, smoothed, with a stiff brim.
-        dome = head_piece(body, lambda b: b[:, 1] - cap_line(b))
-        dome.smooth(20, 0.4)
-        dome.p = dome.p + dome.normals() * 0.025
-        dome.hem(0.008)
-        pieces.append(('cap', dome))
+        # The rim follows the head, and the crown rises from it in a round curve.
+        near = (body.base[:, 1] > 7.2) & (np.abs(body.base[:, 1] - cap_line(body.base)) < 0.3)
+        ring, middle = body.p[near], head[:, 2].mean()
+        turn = np.arctan2(ring[:, 0], ring[:, 2] - middle)
+        waves = lambda t, most=9: np.stack([f(k * t) for k in range(5) for f in ((np.cos, np.sin) if k else (np.cos,))][:most], 1)
+        fit = lambda values, most: np.linalg.lstsq(waves(turn, most), values, rcond=None)[0]
+        wide, tall = fit(np.hypot(ring[:, 0], ring[:, 2] - middle), 9), fit(ring[:, 1], 3)
+
+        def rim(t, out=0.0):
+            r = waves(t) @ wide + look.get('cap_gap', 0.016) + out
+            return np.stack([np.sin(t) * r, waves(t, 3) @ tall, middle + np.cos(t) * r], 1)
+
+        t = np.arange(32) / 32 * 2 * np.pi
+        low, inner = rim(t), rim(t, -0.012)
+        crown = top + look.get('cap_gap', 0.016) + 0.004
+        rows = [inner + [0, 0.004, 0]]
+        for up in np.sin(np.linspace(0, 1, 10) * np.pi / 2):
+            in_by = max(1 - up ** 2.2, 0) ** (1 / 2.1)
+            rows.append(np.stack([low[:, 0] * in_by, low[:, 1] + (crown - low[:, 1]) * up, middle + (low[:, 2] - middle) * in_by], 1))
+        dome = np.concatenate(rows)
+        tris = grid(11, 32, True)
+        # Point the triangles outwards.
+        q = dome[np.array(tris)]
+        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        if (n * (q.mean(1) - [0, low[:, 1].mean(), middle])).sum() < 0:
+            tris = [i[::-1] for i in tris]
+        pieces.append(('cap', loose(dome, tris, 'Head', m)))
+
         face = -1 if look['cap'] == 'back' else 1
-        rim = dome.p[(dome.base[:, 1] < (7.86 if face > 0 else 7.62))]
-        edge = rim[:, 2].max() if face > 0 else rim[:, 2].min()
-        height = rim[np.argsort(rim[:, 2] * face)[-12:], 1].mean()
-        a = np.linspace(-1.05, 1.05, 15)
+        a = np.linspace(-0.92, 0.92, 15)
+        start = rim(a if face > 0 else np.pi - a, -0.004)
+        reach = 0.082 * np.cos(a / 0.92 * np.pi / 2 * 0.96) ** 0.55
         rows = []
-        for lift in (0.004, -0.003):
+        for lift in (0.004, -0.001):
             for r in np.linspace(0, 1, 5):
-                x = np.sin(a) * 0.074
-                z = edge - face * 0.050 * (1 - np.cos(a)) * 1.6 + face * (0.068 * r * np.cos(a) - 0.022)
-                y = height + 0.007 + lift - 0.012 * r - 0.022 * (np.sin(a) ** 2)
-                rows.append(np.stack([x, y, z], 1))
-        top_side = grid(5, 15)
-        flip = face > 0
-        top_side = [t if flip else t[::-1] for t in top_side]
-        under = [tuple(i + 75 for i in t[::-1]) for t in top_side]
-        edge_tris = []
+                rows.append(start + np.stack([0 * a, lift + 0.004 - 0.016 * r * r - 0.016 * r * np.sin(a) ** 2, face * reach * r], 1))
+        brim = np.concatenate(rows)
+        tris = grid(5, 15)
+        q = brim[np.array(tris)]
+        if np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 1].sum() < 0:
+            tris = [i[::-1] for i in tris]
+        under = [tuple(i + 75 for i in t[::-1]) for t in tris]
+        edge = []
         for c in range(14):
-            q = (60 + c, 61 + c, 136 + c, 135 + c)
-            edge_tris += [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
-        if not flip:
-            edge_tris = [t[::-1] for t in edge_tris]
-        pieces.append(('cap', loose(np.concatenate(rows), top_side + under + edge_tris, 'Head', m)))
+            edge += [(60 + c, 61 + c, 136 + c), (60 + c, 136 + c, 135 + c)]
+        q = brim[np.array(edge)]
+        if np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 2].sum() * face < 0:
+            edge = [i[::-1] for i in edge]
+        pieces.append(('cap', loose(brim, tris + under + edge, 'Head', m)))
     return pieces
 
 
@@ -430,7 +453,23 @@ def make_glasses(eyes, masks):
     return pieces
 
 
+# Where each sleeve ends: a joint of the base body, the way the arm runs from there, and how far along it.
+SLEEVES = {'tank': None, 'tee': ([1.68, 5.25, 0.15], [0.636, -0.772, 0.0], 1.45), 'long': ([3.13, 3.49, 0.13], [0.52, -0.46, 0.72], 1.95)}
+
+
+def along_arm(b, sleeve):
+    joint, way, _ = sleeve
+    return (np.abs(b[:, 0]) - joint[0]) * way[0] + (b[:, 1] - joint[1]) * way[1] + (b[:, 2] - joint[2]) * way[2]
+
+
+def on_arm(b):
+    """Above 0 on the arms of the base body, and below 0 on the chest and hips."""
+    return np.where(b[:, 1] > 1.5, np.abs(b[:, 0]) - 1.45 - 0.3 * np.maximum(0, 4.0 - b[:, 1]), -1)
+
+
 def make_outfit(base, points, masks, look):
+    sleeve = SLEEVES[look.get('shirt', 'tank')]
+    reach = 3.2 if sleeve is None else 4.3
     tights = welded(base, points, 'helper-tights', masks)
     b = tights.base
     woman = look['sex'] == 'female'
@@ -439,13 +478,19 @@ def make_outfit(base, points, masks, look):
     def shirt_field(b):
         x, y, z = np.abs(b[:, 0]), b[:, 1], b[:, 2]
         arm = np.interp(y, [3.3, 3.75, 4.0, 4.5, 5.2, 5.6], [1.9, 1.55, 1.34, 1.18, 1.20, 1.24]) - x
+        if sleeve is not None:
+            arm = np.where(on_arm(b) > 0, sleeve[2] - along_arm(b, sleeve), 1)
         depth = 0.42 + 0.50 * step(0.0, 0.5, z)
         neck = np.hypot(x / 0.66, np.maximum(0, 5.66 - y) / depth) - 1
         body = np.minimum(y - (0.22 if not woman else 0.40), 6.0 - y)
+        if sleeve is not None:
+            body = np.where((x > 1.9) & (y > 1.5), 1, body)
+            depth = 0.36 + 0.24 * step(0.0, 0.5, z)
+            neck = np.hypot(x / 0.66, np.maximum(0, 5.66 - y) / depth) - 1
         return np.minimum(np.minimum(arm, neck * 0.8), body)
-    body = tights.pick((np.abs(b[tights.tris][:, :, 0]) < 3.2).all(1)).split()
+    body = tights.pick((np.abs(b[tights.tris][:, :, 0]) < reach).all(1)).split()
     shirt = body.clip(shirt_field(body.base))
-    shirt.smooth(30 if not woman else 8, 0.5)
+    shirt.smooth(30 if not woman and sleeve is None else 8, 0.5)
     drop = step(3.6, 0.0, shirt.base[:, 1])
     n = shirt.normals()
     out = (0.010 + (0.016 if not woman else 0.006) * drop)
@@ -470,7 +515,7 @@ def make_outfit(base, points, masks, look):
     def hidden(b):
         shirt_in = shirt_field(b) - 0.11
         shorts_in = np.minimum(0.60 - b[:, 1], b[:, 1] - length - 0.35)
-        near = np.abs(b[:, 0]) < 3.2
+        near = np.abs(b[:, 0]) < reach
         out = np.where(near, np.maximum(shirt_in, shorts_in), -1)
         return np.maximum(out, b[:, 1] - cap_line(b) - 0.12) if look.get('cap') else out
     return shirt, shorts, hidden

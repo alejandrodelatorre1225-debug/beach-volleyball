@@ -1,3 +1,5 @@
+using System;
+
 namespace Volleyball.Screens
 {
     public struct Tint
@@ -47,8 +49,20 @@ namespace Volleyball.Screens
         public static void Button(ISurface surface, string text, float x, float y, float width, float height, bool selected)
         {
             surface.Box(x, y, width, height, 14, selected ? Sun : Idle);
-            surface.Text(text, x + 28, y, width - 56, height, 32, true, Align.Left, selected ? Dark : White);
+            int size = Math.Min(32, (int)(height * 0.52f));
+            Fitted(surface, text, x + 28, y, width - 56, height, size, selected ? Dark : White);
         }
+
+        /// <summary>Bold text that gets smaller when it's too long for its place.</summary>
+        public static void Fitted(ISurface surface, string text, float x, float y, float width, float height, int size, Tint color)
+        {
+            while (size > 14 && surface.Measure(text, size, true) > width) size--;
+            surface.Text(text, x, y, width, height, size, true, Align.Left, color);
+        }
+
+        /// <summary>The colour of a rating's bar.</summary>
+        public static Tint Rated(int value) =>
+            value >= 90 ? new Tint(0x46D17F) : value >= 75 ? Sun : value >= 60 ? new Tint(0xF2994A) : new Tint(0xE5604C);
 
         public static string WindowLabel(bool fullScreen) => fullScreen ? "Full screen: on" : "Full screen: off";
         public static string ConfirmName(Device device) =>
@@ -89,6 +103,9 @@ namespace Volleyball.Screens
             }
             return false;
         }
+
+        /// <summary>Darkens a button that can't be chosen.</summary>
+        public void Dim(ISurface surface, int i) => surface.Box(x, top + i * (height + gap), width, height, 14, new Tint(0x07182B, 0.7f));
 
         public void Draw(ISurface surface)
         {
