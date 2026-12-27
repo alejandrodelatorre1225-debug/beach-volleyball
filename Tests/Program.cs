@@ -93,11 +93,11 @@ static class Program
     }
 
     // Presses buttons the way a person would, with the stick left alone, against the computer.
-    static double PersonWinRate(float sloppiness, bool useButtons, int points)
+    static double PersonWinRate(float sloppiness, bool useButtons, int points, float cpuSkill = .3f, bool friend = false)
     {
         var match = new Match(Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray(), 5);
-        var human = new HumanTeam(match, 0, 6);
-        var cpu = new[] { 2, 3 }.Select(i => new ComputerPlayer(match, match.Players[i], 40 + i) { Skill = ComputerPlayer.StarterSkill }).ToArray();
+        var humans = friend ? new[] { new HumanTeam(match, 0, 6, match.Players[0]), new HumanTeam(match, 0, 15, match.Players[1]) } : new[] { new HumanTeam(match, 0, 6) };
+        var cpu = new[] { 2, 3 }.Select(i => new ComputerPlayer(match, match.Players[i], 40 + i) { Skill = cpuSkill }).ToArray();
         var random = new Random(9);
         var inputs = new PlayerInput[4];
         int touch = -1, played = 0;
@@ -107,16 +107,19 @@ static class Program
         for (long tick = 0; played < points && tick < points * 120L * 90; tick++)
         {
             if (touch != match.TouchCount) { touch = match.TouchCount; error = (float)(random.NextDouble() * 2 - 1) * sloppiness; aim = new System.Numerics.Vector2(random.NextDouble() < .5 ? -.8f : .8f, .2f); }
-            var pad = new PadState();
-            var me = human.Active;
-            if (useButtons && match.Phase == Phase.Serving && match.Server == me)
-                pad.AttackHeld = match.ServeMeter < Match.ServeSweetSpot + error * .5f;
-            else if (useButtons && match.CanTouch(me) && match.BallComingTo(0))
+            foreach (var human in humans)
             {
-                if (match.Touches[0] == 2) { float t = match.TimeToAttack(me); pad.AttackHeld = t < .9f && t > -error; if (t < .9f) pad.Stick = aim; }
-                else { float t = match.TimeToPass(me); pad.PassPressed = t <= -error && t > -error - .02f; }
+                var pad = new PadState();
+                var me = human.Active;
+                if (useButtons && match.Phase == Phase.Serving && match.Server == me)
+                    pad.AttackHeld = match.ServeMeter < Match.ServeSweetSpot + error * .5f;
+                else if (useButtons && match.CanTouch(me) && match.BallComingTo(0))
+                {
+                    if (match.Touches[0] == 2) { float t = match.TimeToAttack(me); pad.AttackHeld = t < .9f && t > -error; if (t < .9f) pad.Stick = aim; }
+                    else { float t = match.TimeToPass(me); pad.PassPressed = t <= -error && t > -error - .02f; }
+                }
+                human.Apply(pad, inputs);
             }
-            human.Apply(pad, inputs);
             foreach (var c in cpu) inputs[c.Player.Id] = c.Think();
             match.Step(inputs);
         }
@@ -188,6 +191,9 @@ static class Program
         Console.WriteLine($"One person, both players: sharp {sharpPerson:P0}, casual {casual:P0}, wild {wild:P0}");
         Check(sharpPerson > casual && casual > wild, "a person's timing decides how many points they win");
         Check(casual > .3 && casual < .75, "casual timing gives a fair game against the computer");
+        var levels = Enum.GetValues<Difficulty>().Select(d => (d, alone: PersonWinRate(.15f, true, 600, MatchSetup.SkillOf(d)), friends: PersonWinRate(.15f, true, 600, MatchSetup.SkillOf(d), true))).ToArray();
+        foreach (var l in levels) Console.WriteLine($"   {l.d,-10} casual person wins {l.alone:P0} of points alone, {l.friends:P0} with a friend");
+        Check(levels.Zip(levels.Skip(1)).All(l => l.First.friends > l.Second.friends && l.First.alone > l.Second.alone), "each difficulty is harder than the one before");
         var even = Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray();
         var r = Play(even, new[] { .6f, .6f }, 1500, 1);
         Console.WriteLine($"Even teams: {r.Average:F1} touches per rally, {r.Seconds:F1}s per point, longest {r.Rallies.Max()}, score {r.Points[0]}-{r.Points[1]}");

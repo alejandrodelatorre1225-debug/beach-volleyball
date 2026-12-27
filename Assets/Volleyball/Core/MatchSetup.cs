@@ -4,7 +4,7 @@ namespace Volleyball.Core
 {
     public enum GameMode { Solo, Together, Versus }
 
-    public enum Difficulty { Easy, Medium, Hard }
+    public enum Difficulty { Easy, Medium, Hard, Impossible }
 
     /// <summary>Everything chosen before a match: who plays, as whom, and to how many points.</summary>
     public class MatchSetup
@@ -18,8 +18,10 @@ namespace Volleyball.Core
         public PlayerCard Card(int player) => Roster.Players[Picks[player]];
         public PlayerStats[] Stats() => Picks.Select(i => Roster.Players[i].Stats).ToArray();
 
-        public float ComputerSkill =>
-            Difficulty == Difficulty.Easy ? ComputerPlayer.StarterSkill : Difficulty == Difficulty.Medium ? 0.55f : 0.85f;
+        // From very late and slow to react, up to sharp on almost every touch.
+        static readonly float[] skills = { -0.6f, 0.3f, 0.55f, 0.85f };
+        public static float SkillOf(Difficulty difficulty) => skills[(int)difficulty];
+        public float ComputerSkill => SkillOf(Difficulty);
 
         public string HomeName => Mode == GameMode.Versus ? "BLUE" : Mode == GameMode.Solo ? "YOU" : "YOUR TEAM";
         public string AwayName => Mode == GameMode.Versus ? "RED" : "CPU";

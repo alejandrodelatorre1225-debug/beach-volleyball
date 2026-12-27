@@ -250,7 +250,7 @@ namespace Volleyball.Screens
             }
             else if (row == 1 && HasComputer)
             {
-                Setup.Difficulty = (Difficulty)(((int)Setup.Difficulty + step + 3) % 3);
+                Setup.Difficulty = (Difficulty)(((int)Setup.Difficulty + step + 4) % 4);
             }
         }
 

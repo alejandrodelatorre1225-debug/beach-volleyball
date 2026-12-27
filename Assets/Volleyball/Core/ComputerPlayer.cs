@@ -12,10 +12,7 @@ namespace Volleyball.Core
         readonly Match match;
         readonly Player me;
         readonly Random random;
-        /// <summary>A fair opponent for someone still learning the timing.</summary>
-        public const float StarterSkill = 0.3f;
-
-        /// <summary>0 is very sloppy timing and 1 is sharp.</summary>
+        /// <summary>1 is sharp and 0 is sloppy. Below 0 is sloppier still.</summary>
         public float Skill = 0.6f;
 
         int plannedTouch = -1;
