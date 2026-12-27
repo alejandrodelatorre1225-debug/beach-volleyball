@@ -41,8 +41,8 @@ namespace Volleyball.Game
             float unit = Screen.height / 720f;
             score.fontSize = (int)(30 * unit);
             label.fontSize = (int)(18 * unit);
-            popup.fontSize = (int)(26 * unit);
-            hint.fontSize = (int)(15 * unit);
+            popup.fontSize = (int)(22 * unit);
+            hint.fontSize = (int)(17 * unit);
 
             DrawScore(unit);
             foreach (HumanTeam person in people) DrawMeter(unit, person);
@@ -74,8 +74,12 @@ namespace Volleyball.Game
                 message = Whose(match.PointWinner) + (match.Winner >= 0 ? " match" : " point") + (match.PointReason == PointReason.Out ? " (out)" : "");
             else if (match.Phase == Phase.Serving)
                 message = Whose(match.ServingTeam) + " serve" + (match.MatchPoint ? "   MATCH POINT" : "");
-            Shadowed(new Rect(16 * unit, 14 * unit, 420 * unit, 26 * unit),
-                setup.Mode == GameMode.Solo ? people[0].TeammatePlays ? "Playing one: CPU teammate helps" : "Playing both" : $"First to {match.PointsToWin}", hint, Color.white);
+            string note = setup.Mode != GameMode.Solo ? $"First to {match.PointsToWin}"
+                : people[0].TeammatePlays ? "You play one, CPU plays the other" : "You play both";
+            var tag = new Rect(16 * unit, 14 * unit, hint.CalcSize(new GUIContent(note)).x + 28 * unit, 34 * unit);
+            Fill(tag, new Color(0.04f, 0.07f, 0.13f, 0.8f));
+            Fill(new Rect(tag.x, tag.y, 4 * unit, tag.height), GameColors.FirstPerson);
+            Shadowed(new Rect(tag.x + 14 * unit, tag.y, tag.width, tag.height), note, hint, Color.white);
             if (message != null)
                 Shadowed(new Rect(0, box.yMax + 6 * unit, Screen.width, 30 * unit), message, label, Color.white);
         }
@@ -136,9 +140,16 @@ namespace Volleyball.Game
             if (lastTouch.Touch != Touch.Block) text = lastTouch.Move + "  " + text;
 
             var p = lastTouch.Player.Position;
-            Vector3 at = camera.WorldToScreenPoint(new Vector3(p.X, p.Y + 2.4f, p.Z));
-            color.a = Mathf.Clamp01((1.1f - age) * 3);
-            Shadowed(new Rect(at.x - 200 * unit, Screen.height - at.y - (30 + 40 * age) * unit, 400 * unit, 40 * unit), text, popup, color);
+            // On the sand under the player's feet, so it never covers the net, the ball or another player's face.
+            Vector3 at = camera.WorldToScreenPoint(new Vector3(p.X, 0, p.Z));
+            float fade = Mathf.Clamp01((1.1f - age) * 3);
+            color.a = fade;
+            float width = popup.CalcSize(new GUIContent(text)).x + 28 * unit, height = 34 * unit;
+            float left = Mathf.Clamp(at.x - width / 2, 8 * unit, Screen.width - width - 8 * unit);
+            float top = Mathf.Min(Screen.height - at.y + 18 * unit, Screen.height - height - 8 * unit);
+            var box = new Rect(left, top, width, height);
+            Fill(box, new Color(0.04f, 0.07f, 0.13f, 0.75f * fade));
+            Shadowed(box, text, popup, color);
         }
 
         void MakeStyles()

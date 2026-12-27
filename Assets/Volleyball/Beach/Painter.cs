@@ -113,16 +113,43 @@ namespace Volleyball.Beach
         }
 
         /// <summary>Colors from the shallows at the shore to deep water, as a strip one pixel wide.</summary>
-        public static Vector3[] Sea(int length)
+        public const int SeaSize = 512;
+
+        /// <summary>
+        /// The sea's colour, and which way its small ripples face. Across, the picture repeats every Sea.RippleWidth metres.
+        /// Up the picture is out to sea, where the ripples get longer so they don't shimmer.
+        /// </summary>
+        public static (Vector3[] colors, Vector3[] ripples) Sea()
         {
-            var pixels = new Vector3[length];
-            for (int i = 0; i < length; i++)
+            const int Across = 14;
+            var height = new float[SeaSize * SeaSize];
+            var colors = new Vector3[height.Length];
+            var ripples = new Vector3[height.Length];
+            for (int y = 0; y < SeaSize; y++)
             {
-                float t = i / (float)(length - 1);
-                Vector3 color = Vector3.Lerp(new Vector3(0.52f, 0.80f, 0.74f), new Vector3(0.10f, 0.58f, 0.66f), Terrain.Step(0, 0.25f, t));
-                pixels[i] = Vector3.Lerp(color, new Vector3(0.03f, 0.27f, 0.46f), Terrain.Step(0.2f, 0.7f, t));
+                float z = Beach.Sea.DistanceAt(y / (SeaSize - 1f)), row = MathF.Log(z + 40) * 34;
+                for (int x = 0; x < SeaSize; x++)
+                    height[y * SeaSize + x] = Noise.Layered(x * (float)Across / SeaSize, row, 3, 900, Across);
             }
-            return pixels;
+            for (int y = 0; y < SeaSize; y++)
+            {
+                float t = y / (SeaSize - 1f), z = Beach.Sea.DistanceAt(t);
+                Vector3 deep = Vector3.Lerp(new Vector3(0.52f, 0.80f, 0.74f), new Vector3(0.10f, 0.58f, 0.66f), Terrain.Step(0, 0.25f, t));
+                deep = Vector3.Lerp(deep, new Vector3(0.03f, 0.27f, 0.46f), Terrain.Step(0.2f, 0.7f, t));
+                float calm = 1 - 0.8f * Terrain.Step(30, 260, z);
+                for (int x = 0; x < SeaSize; x++)
+                {
+                    int i = y * SeaSize + x;
+                    float across = height[y * SeaSize + (x + 1) % SeaSize] - height[y * SeaSize + (x + SeaSize - 1) % SeaSize];
+                    float outward = height[Math.Min(y + 1, SeaSize - 1) * SeaSize + x] - height[Math.Max(y - 1, 0) * SeaSize + x];
+                    ripples[i] = Vector3.Normalize(new Vector3(-across * 2.2f * calm, -outward * 2.2f * calm, 1)) * 0.5f + new Vector3(0.5f);
+                    // Crests are lighter, and a few of the highest break white.
+                    float crest = (height[i] - 0.5f) * calm;
+                    float white = Terrain.Step(0.71f, 0.8f, height[i]) * Terrain.Step(12, 30, z) * calm * 0.6f;
+                    colors[i] = Vector3.Clamp(Vector3.Lerp(deep * (1 + crest * 0.7f), new Vector3(0.93f, 0.97f, 0.98f), white), Vector3.Zero, Vector3.One);
+                }
+            }
+            return (colors, ripples);
         }
     }
 }

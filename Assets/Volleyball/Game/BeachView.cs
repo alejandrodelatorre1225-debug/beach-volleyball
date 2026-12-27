@@ -11,6 +11,7 @@ namespace Volleyball.Game
         readonly Sea sea = new Sea();
         readonly Mesh seaMesh, foamMesh;
         readonly Vector3[] seaPoints, seaNormals, foamPoints;
+        readonly Material water;
         readonly Transform[] palms;
         readonly Quaternion[] palmTurns;
 
@@ -21,9 +22,10 @@ namespace Volleyball.Game
             sand.SetTexture("_BumpMap", Texture(Painter.SandNormals(), Painter.SandSize, Painter.SandSize, false, true));
             Show(parent, "Sand", Build(Volleyball.Beach.Terrain.Build()), sand, false);
 
-            const int seaColors = 256;
-            Material water = Materials.Lit(Color.white, 0.88f);
-            water.mainTexture = Texture(Painter.Sea(seaColors), 1, seaColors, true, false);
+            var (seaColors, ripples) = Painter.Sea();
+            water = Materials.Lit(Color.white, 0.86f, true);
+            water.mainTexture = SeaPicture(seaColors, true);
+            water.SetTexture("_BumpMap", SeaPicture(ripples, false));
             seaMesh = Build(sea.Surface);
             foamMesh = Build(sea.Foam);
             Show(parent, "Sea", seaMesh, water, false);
@@ -47,6 +49,8 @@ namespace Volleyball.Game
         {
             // The sea is far away and slow, so updating it on every second frame looks the same.
             if (Time.frameCount % 2 == 0) MoveSea(time);
+            // The ripples drift along the shore.
+            water.mainTextureOffset = new Vector2(time * 0.012f % 1, 0);
 
             for (int i = 0; i < palms.Length; i++)
             {
@@ -157,6 +161,13 @@ namespace Volleyball.Game
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        static Texture2D SeaPicture(System.Numerics.Vector3[] colors, bool isColor)
+        {
+            Texture2D picture = Texture(colors, Painter.SeaSize, Painter.SeaSize, isColor, true);
+            picture.wrapModeV = TextureWrapMode.Clamp;
+            return picture;
         }
 
         static Texture2D Texture(System.Numerics.Vector3[] colors, int width, int height, bool isColor, bool tiles)

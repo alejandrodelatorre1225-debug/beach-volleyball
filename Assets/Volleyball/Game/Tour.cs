@@ -13,7 +13,7 @@ namespace Volleyball.Game
     /// </summary>
     public partial class VolleyballGame
     {
-        const int VideoRate = 24, VideoSeconds = 24;
+        const int VideoRate = 30, VideoSeconds = 26;
 
         void StartTourIfAsked()
         {

@@ -9,6 +9,11 @@ namespace Volleyball.Beach
         const int Columns = 56, Rows = 40;
         const float HalfWidth = 420f, Length = 460f, Level = -0.55f;
 
+        public const float RippleWidth = 30f;
+
+        /// <summary>How far past the waterline a row of the sea's picture is, from 0 at the shore to 1 at the horizon.</summary>
+        public static float DistanceAt(float picture) => Length * MathF.Pow(picture, 3 / 1.4f);
+
         public readonly MeshData Surface = new MeshData();
         public readonly MeshData Foam = new MeshData();
         public readonly Vector3[] Points = new Vector3[(Columns + 1) * (Rows + 1)];
@@ -24,7 +29,7 @@ namespace Volleyball.Beach
             {
                 float t = r / (float)Rows, s = c / (float)Columns * 2 - 1;
                 float x = HalfWidth * (0.25f * s + 0.75f * s * s * s), z = Terrain.ShoreZ - 4 + Length * t * t * t;
-                Surface.Add(new Vector3(x, Level, z), Vector3.UnitY, new Vector2(0.5f, MathF.Pow(t, 1.4f)));
+                Surface.Add(new Vector3(x, Level, z), Vector3.UnitY, new Vector2(x / RippleWidth, MathF.Pow(t, 1.4f)));
             }
             for (int r = 0; r < Rows; r++)
             for (int c = 0; c < Columns; c++)
@@ -56,14 +61,15 @@ namespace Volleyball.Beach
         static float Wave(float x, float z, float time, out float dx, out float dz)
         {
             float shore = Math.Clamp((z - Terrain.ShoreZ + 3) / 22f, 0.12f, 1f);
-            float bend = x * 0.05f;
-            float a = z * 0.42f + time * 1.1f + MathF.Sin(bend) * 1.5f;
+            // Two bends of different lengths keep the swell from lining up in long, even bands.
+            float bend = x * 0.09f, slow = x * 0.031f + 1;
+            float a = z * 0.42f + time * 1.1f + MathF.Sin(bend) * 1.3f + MathF.Sin(slow) * 2.4f;
             float b = x * 0.33f + z * 0.55f + time * 1.7f;
             float c = x * 0.9f - z * 0.7f + time * 2.3f;
-            float ca = 0.20f * MathF.Cos(a), cb = 0.09f * MathF.Cos(b), cc = 0.05f * MathF.Cos(c);
-            dx = shore * (ca * MathF.Cos(bend) * 0.075f + cb * 0.33f + cc * 0.9f);
+            float ca = 0.13f * MathF.Cos(a), cb = 0.09f * MathF.Cos(b), cc = 0.05f * MathF.Cos(c);
+            dx = shore * (ca * (MathF.Cos(bend) * 0.117f + MathF.Cos(slow) * 0.074f) + cb * 0.33f + cc * 0.9f);
             dz = shore * (ca * 0.42f + cb * 0.55f - cc * 0.7f);
-            return shore * (0.20f * MathF.Sin(a) + 0.09f * MathF.Sin(b) + 0.05f * MathF.Sin(c));
+            return shore * (0.13f * MathF.Sin(a) + 0.09f * MathF.Sin(b) + 0.05f * MathF.Sin(c));
         }
 
         /// <summary>Moves the waves and foam. Call once per frame.</summary>

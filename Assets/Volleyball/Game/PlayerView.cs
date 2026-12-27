@@ -46,9 +46,9 @@ namespace Volleyball.Game
         }
 
         /// <param name="mark">The colour of the circle under the player, or nothing for no circle.</param>
-        public void Update(Ball ball, Color? mark, float dt)
+        public void Update(Ball ball, Color? mark, float dt, Mood mood = Mood.Playing)
         {
-            skeleton.Update(player, ball.Position, dt);
+            skeleton.Update(player, ball.Position, dt, mood);
             for (int i = 0; i < bones.Length; i++)
             {
                 System.Numerics.Quaternion q = skeleton.Rotations[i];

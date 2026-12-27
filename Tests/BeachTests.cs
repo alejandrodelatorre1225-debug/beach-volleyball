@@ -18,6 +18,10 @@ static class BeachTests
         check(seam < inside * 1.5f, "the sand texture repeats without a visible seam");
         var sea = new Sea();
         for (float t = 0; t < 60; t += .5f) sea.Move(t);
+        var (seaColors, ripples) = Painter.Sea();
+        int side = Painter.SeaSize;
+        check(seaColors.Concat(ripples).All(c => c.X >= 0 && c.X <= 1 && c.Y >= 0 && c.Y <= 1 && c.Z >= 0 && c.Z <= 1), "the sea's colours are all real colours");
+        check(Enumerable.Range(0, side).Average(y => Math.Abs(seaColors[y * side].X - seaColors[y * side + side - 1].X)) < 0.03f, "the sea's picture repeats without a visible seam");
         check(sea.Points.Concat(sea.FoamPoints).All(p => !float.IsNaN(p.Y) && p.Y < 1), "waves and foam stay well-behaved");
     }
 }

@@ -10,6 +10,33 @@ static class MoveTests
     static PlayerStats Sure(int defense = 75) => new PlayerStats { Accuracy = 99, Passing = 99, Setting = 99, Defense = defense };
     static Match NewMatch(int seed, int defense = 75) => new Match(Enumerable.Range(0, 4).Select(_ => Sure(defense)).ToArray(), seed);
 
+    // Plays a match and measures how often the blue players or the ball leave the picture during a rally.
+    static (float ball, float feet) OutOfPicture(int seed)
+    {
+        var match = new Match(new[] { 1, 0, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), seed, 21);
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed)).ToArray();
+        var camera = new MatchCamera();
+        float half = MathF.Tan(MatchCamera.FieldOfView * MathF.PI / 360);
+        int ticks = 0, ball = 0, feet = 0;
+        bool Seen(Vector3 point)
+        {
+            Vector3 ahead = Vector3.Normalize(camera.LookAt - camera.Position), right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, ahead));
+            Vector3 up = Vector3.Cross(ahead, right), to = point - camera.Position;
+            float depth = Vector3.Dot(to, ahead);
+            return depth > 0 && Math.Abs(Vector3.Dot(to, up)) < depth * half && Math.Abs(Vector3.Dot(to, right)) < depth * half * 16 / 9;
+        }
+        for (int i = 0; i < 120 * 240 && match.Phase != Phase.MatchOver; i++)
+        {
+            match.Step(ai.Select(a => a.Think()).ToArray());
+            camera.Update(match, Match.TickSeconds);
+            if (match.Phase != Phase.Rally) continue;
+            ticks++;
+            if (!Seen(match.Ball.Position)) ball++;
+            if (match.Players.Any(p => p.Team == 0 && !Seen(p.Position))) feet++;
+        }
+        return (ball / (float)ticks, feet / (float)ticks);
+    }
+
     // Drops a ball beside a standing player and reports whether they got it up.
     static bool Digs(float distance, bool dive, int defense)
     {
@@ -72,6 +99,9 @@ static class MoveTests
 
     public static void Run(Action<bool, string> check)
     {
+        var lost = Enumerable.Range(1, 5).Select(OutOfPicture).ToArray();
+        check(lost.Average(l => l.ball) < 0.02f && lost.Average(l => l.feet) < 0.01f,
+            $"the camera keeps the ball and your players in the picture (ball out {lost.Average(l => l.ball):P1}, players out {lost.Average(l => l.feet):P1})");
         check(Digs(.7f, false, 75) && !Digs(1.5f, false, 75), "a standing pass reaches close balls only");
         check(Digs(1.5f, true, 75), "a dive reaches a ball that a standing pass can't");
         check(Digs(2f, true, 99) && !Digs(2f, true, 20), "the Defense rating sets how far a dive reaches");

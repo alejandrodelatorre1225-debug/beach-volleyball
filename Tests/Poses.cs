@@ -40,16 +40,19 @@ static class Poses
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
         var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest)).ToArray();
         var inputs = new PlayerInput[4];
+        var camera = new MatchCamera();
         using var file = new StreamWriter(path);
         for (int tick = 0; tick < 120 * seconds; tick++)
         {
             for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
             match.Step(inputs);
-            foreach (var p in match.Players) bodies[p.Id].Update(p, match.Ball.Position, Match.TickSeconds);
+            foreach (var p in match.Players) bodies[p.Id].Update(p, match.Ball.Position, Match.TickSeconds,
+                match.Phase != Phase.PointOver ? Mood.Playing : match.PointWinner == p.Team ? Mood.Happy : Mood.Sad);
+            camera.Update(match, Match.TickSeconds);
             if (tick % 5 != 0) continue;
             var b = match.Ball.Position;
-            file.WriteLine($"{b.X:0.000},{b.Y:0.000},{b.Z:0.000};{match.LastTouch};" + string.Join(";", bodies.Select(body => string.Join(",",
-                body.Positions.Zip(body.Rotations, (j, q) => $"{j.X:0.000},{j.Y:0.000},{j.Z:0.000},{q.X:0.0000},{q.Y:0.0000},{q.Z:0.0000},{q.W:0.0000}")))));
+            file.WriteLine($"{b.X:0.000},{b.Y:0.000},{b.Z:0.000};{(match.Phase == Phase.PointOver ? "Over" : match.LastTouch.ToString())};" + string.Join(";", bodies.Select(body => string.Join(",",
+                body.Positions.Zip(body.Rotations, (j, q) => $"{j.X:0.000},{j.Y:0.000},{j.Z:0.000},{q.X:0.0000},{q.Y:0.0000},{q.Z:0.0000},{q.W:0.0000}")))) + $";{camera.Position.X},{camera.Position.Y},{camera.Position.Z},{camera.LookAt.X},{camera.LookAt.Y},{camera.LookAt.Z}");
         }
     }
 }

@@ -25,7 +25,7 @@ static class BeachDump
         var terrain = Terrain.Build(); var sea = new Sea();
         for (int i = 0; i < 100; i++) sea.Move(4 + i * .01f);
         Console.WriteLine($"waves {clock.ElapsedMilliseconds / 100.0} ms each");
-        Raw(folder + "/sky.raw", sky); Raw(folder + "/sand.raw", sand); Raw(folder + "/normal.raw", normals); Raw(folder + "/sea.raw", Painter.Sea(256));
+        Raw(folder + "/sky.raw", sky); Raw(folder + "/sand.raw", sand); Raw(folder + "/normal.raw", normals); var (seaColors, ripples) = Painter.Sea(); Console.WriteLine($"sea {clock.ElapsedMilliseconds} ms"); Raw(folder + "/sea.raw", seaColors); Raw(folder + "/ripples.raw", ripples);
         for (int i = 0; i < sea.Points.Length; i++) { sea.Surface.Points[i] = sea.Points[i]; sea.Surface.Normals[i] = sea.Normals[i]; }
         for (int i = 0; i < sea.FoamPoints.Length; i++) sea.Foam.Points[i] = sea.FoamPoints[i];
         var palms = Enumerable.Range(0, Layout.PalmShapes).Select(i => Palm.Grow(i + 1)).Select(p => new { trunk = Mesh(p.trunk), leaves = Mesh(p.leaves) });

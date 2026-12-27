@@ -49,7 +49,8 @@ namespace Volleyball.Game
         Transform ball, ballShadow, landing;
         readonly Transform[] aims = new Transform[2];
         readonly Material[] aimMaterials = new Material[2];
-        float owedTime, cameraX;
+        float owedTime;
+        MatchCamera matchCamera = new MatchCamera();
         bool demo;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -371,7 +372,7 @@ namespace Volleyball.Game
             foreach (Player p in match.Players)
             {
                 views[p.Id].Visible = !showing;
-                if (!showing) views[p.Id].Update(match.Ball, MarkOf(p), step);
+                if (!showing) views[p.Id].Update(match.Ball, MarkOf(p), step, MoodOf(p));
             }
 
             Vector3 at = match.Ball.Position.ToUnity();
@@ -403,10 +404,15 @@ namespace Volleyball.Game
             }
             if (showing) return;
 
-            float target = Mathf.Clamp(at.x, -5, 5) * 0.35f;
-            cameraX = Mathf.Lerp(cameraX, target, 1 - Mathf.Exp(-3 * Time.deltaTime));
-            view.transform.position = new Vector3(cameraX, 6.2f, -16.5f);
-            view.transform.LookAt(new Vector3(cameraX * 0.7f, 1.3f, -0.5f));
+            matchCamera.Update(match, Time.deltaTime);
+            view.transform.position = matchCamera.Position.ToUnity();
+            view.transform.LookAt(matchCamera.LookAt.ToUnity());
+        }
+
+        Mood MoodOf(Player p)
+        {
+            if (match.Phase != Phase.PointOver && match.Phase != Phase.MatchOver) return Mood.Playing;
+            return match.PointWinner == p.Team ? Mood.Happy : Mood.Sad;
         }
 
         Color? MarkOf(Player p)
@@ -437,7 +443,7 @@ namespace Volleyball.Game
             view.transform.position = new Vector3(0.12f, 1.45f, ShowSpot.Z - 4.3f);
             view.transform.LookAt(new Vector3(0.12f, 1.02f, ShowSpot.Z));
             var toCamera = new Ball { Position = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4) };
-            shownView.Update(toCamera, null, Time.deltaTime);
+            shownView.Update(toCamera, null, Time.deltaTime, Mood.Relaxed);
         }
 
         void OnGUI()
@@ -450,7 +456,7 @@ namespace Volleyball.Game
             var cameraObject = new GameObject("Match Camera") { tag = "MainCamera" };
             cameraObject.transform.SetParent(transform, false);
             view = cameraObject.AddComponent<Camera>();
-            view.fieldOfView = 42;
+            view.fieldOfView = MatchCamera.FieldOfView;
             view.farClipPlane = 700;
             view.clearFlags = CameraClearFlags.Skybox;
             cameraObject.AddComponent<AudioListener>();

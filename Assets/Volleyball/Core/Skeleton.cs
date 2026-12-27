@@ -3,6 +3,9 @@ using System.Numerics;
 
 namespace Volleyball.Core
 {
+    /// <summary>How a player stands when nothing else is going on.</summary>
+    public enum Mood { Playing, Relaxed, Happy, Sad }
+
     /// <summary>The bones of a player model, in the order the model files use.</summary>
     public enum Bone
     {
@@ -38,7 +41,7 @@ namespace Volleyball.Core
         Vector2 facing;
         Vector2 look;               // head turn and tilt, radians
         float stride, clock;
-        float twist, wristL, wristR, curl = 0.35f, toeL, toeR;
+        float elbowsOut = 0.6f, twist, wristL, wristR, curl = 0.35f, toeL, toeR;
 
         public Vector2 Facing => facing;
         public Vector3 this[Bone bone] => Positions[(int)bone];
@@ -71,7 +74,7 @@ namespace Volleyball.Core
 
         Vector3 Rest(Bone bone) => rest[(int)bone];
 
-        public void Update(Player p, Vector3 ball, float dt)
+        public void Update(Player p, Vector3 ball, float dt, Mood mood = Mood.Playing)
         {
             float net = -Court.Side(p.Team);
             var want = new Vector2(ball.X - p.Position.X, ball.Z - p.Position.Z);
@@ -86,8 +89,31 @@ namespace Volleyball.Core
             // A ready stance: knees bent, weight forward, hands in front.
             float breath = MathF.Sin(clock * 2.4f + p.Id * 1.7f) * 0.008f;
             Vector3 wantPelvis = new Vector3(0, 0.88f + breath, -0.05f), wantNeck = new Vector3(0, 1.42f + breath, 0.13f);
-            Vector3 left = new Vector3(-0.27f, 0.98f + breath, 0.36f), right = new Vector3(0.27f, 0.98f + breath, 0.36f);
-            float speed = 14, wantTwist = 0, wantWristL = 0, wantWristR = 0, wantCurl = 0.45f, stance = 0.23f;
+            Vector3 left = new Vector3(-0.17f, 1.06f + breath, 0.47f), right = new Vector3(0.17f, 1.02f + breath, 0.49f);
+            float speed = 14, wantTwist = 0, wantWristL = 0, wantWristR = 0, wantCurl = 0.45f, stance = 0.23f, wantElbowsOut = p.Pose == Pose.Ready ? 0.22f : 0.6f;
+            if (p.Pose == Pose.Ready && mood != Mood.Playing)
+            {
+                // Between rallies: stand up straight, throw the arms up, or drop the head.
+                speed = 7;
+                wantPelvis = new Vector3(0.02f, 0.96f + breath, 0);
+                wantNeck = new Vector3(0, 1.54f + breath, 0.01f);
+                left = new Vector3(-0.29f, 0.86f + breath, 0.07f);
+                right = new Vector3(0.29f, 0.86f + breath, 0.07f);
+                stance = 0.16f;
+                if (mood == Mood.Happy)
+                {
+                    float pump = MathF.Sin(clock * 9 + p.Id * 2) * 0.07f;
+                    left = new Vector3(-0.33f, 1.98f + pump, 0.12f);
+                    right = new Vector3(0.33f, 1.98f - pump, 0.12f);
+                    wantCurl = 1.1f;
+                    wantElbowsOut = 0.6f;
+                }
+                else if (mood == Mood.Sad)
+                {
+                    wantPelvis = new Vector3(0, 0.93f + breath, -0.05f);
+                    wantNeck = new Vector3(0, 1.47f + breath, 0.13f);
+                }
+            }
             switch (p.Pose)
             {
                 case Pose.PassArmed:
@@ -210,6 +236,7 @@ namespace Volleyball.Core
             wristL += (wantWristL - wristL) * b;
             wristR += (wantWristR - wristR) * b;
             curl += (wantCurl - curl) * b;
+            elbowsOut += (wantElbowsOut - elbowsOut) * b;
             float f = Blend(25, dt);
             footL += (wantFootL - footL) * f;
             footR += (wantFootR - footR) * f;
@@ -223,6 +250,7 @@ namespace Volleyball.Core
             var wantLook = flat < 0.3f && toBall.Y < 0.3f ? Vector2.Zero : new Vector2(
                 Math.Clamp(MathF.Atan2(aside, Math.Max(ahead, 0.05f)), -1.1f, 1.1f),
                 Math.Clamp(MathF.Atan2(toBall.Y, flat), -0.6f, 0.8f));
+            if (mood == Mood.Sad) wantLook = new Vector2(0, -0.5f);
             look += (wantLook - look) * Blend(9, dt);
 
             Solve(p);
@@ -285,7 +313,7 @@ namespace Volleyball.Core
             float upperLength = Vector3.Distance(Rest(upper), Rest(fore));
             float foreLength = Vector3.Distance(Rest(fore), Rest(palm)), palmLength = Vector3.Distance(Rest(palm), Rest(fingers));
             // Elbows point out and down. Lying flat they only point out, so they don't dig into the sand.
-            var pole = pelvis.Y < 0.5f ? new Vector3(side, 0.3f, 0) : new Vector3(0.6f * side, -0.6f, -0.3f);
+            var pole = pelvis.Y < 0.5f ? new Vector3(side, 0.3f, 0) : new Vector3(elbowsOut * side, -0.6f, -0.3f);
             Bend(this[upper], hand, upperLength, foreLength + palmLength, pole, out Vector3 elbow, out Vector3 end, out Vector3 point);
 
             Vector3 back = -Vector3.UnitZ;
