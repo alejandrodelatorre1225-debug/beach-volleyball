@@ -180,7 +180,7 @@ namespace Volleyball.Core
                 BestAt = "Best at " + best,
                 Stats = new PlayerStats
                 {
-                    Name = Id, HeightMeters = HeightCm / 100f, Speed = this[Rating.Speed], Jump = this[Rating.Jump], Power = this[Rating.Power],
+                    Name = Id, HeightMeters = HeightCm / 100f, Build = Build / 5f, Woman = Woman, Speed = this[Rating.Speed], Jump = this[Rating.Jump], Power = this[Rating.Power],
                     Accuracy = this[Rating.Accuracy], Passing = this[Rating.Passing], Setting = this[Rating.Setting],
                     Defense = this[Rating.Defense], Blocking = this[Rating.Blocking]
                 }

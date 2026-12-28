@@ -159,5 +159,40 @@ static class ModelTests
             moved = Math.Max(moved, Vector3.Distance(before, party[Bone.Head]));
         }
         check(moved < 0.0005f, $"a player being looked at up close stands still (moves {moved * 1000:0.0} mm)");
+
+        // Walk and run in a straight line, sideways and backwards. A foot on the sand must not slide.
+        float slide = 0;
+        string slideAt = "";
+        var strides = new System.Collections.Generic.Dictionary<string, float>();
+        foreach (PlayerCard card in Roster.Players.Take(6))
+            foreach ((float x, float z) in new[] { (0f, 1.4f), (0f, 3f), (0f, 5f), (2f, 0f), (-4.5f, 0f), (0f, -2.5f), (3f, 3f) })
+            {
+                var runner = new Player(0, 0, card.Stats);
+                var body = new Skeleton(card.Stats.HeightMeters, Load(card.Id).Rest);
+                float slid = 0, down = 0;
+                int steps = 0;
+                bool was = true;
+                for (int t = 0; t < 480; t++)
+                {
+                    runner.Velocity = new Vector2(x, z) * Math.Min(1, t / 30f);
+                    runner.Position += new Vector3(runner.Velocity.X, 0, runner.Velocity.Y) * Match.TickSeconds;
+                    Vector3 was0 = body[Bone.FootL];
+                    // Someone running on past the ball would turn around, so it stays ahead.
+                    body.Update(runner, runner.Position + new Vector3(0, 1, 12), Match.TickSeconds);
+                    if (t < 120) continue;
+                    if (was && body.Steps.Left.Planted && body.Steps.Left.Pitch < 0.03f)
+                    {
+                        Vector3 went = body[Bone.FootL] - was0;
+                        slid += new Vector2(went.X, went.Z).Length();
+                        down += Match.TickSeconds;
+                    }
+                    if (was && !body.Steps.Left.Planted) steps++;
+                    was = body.Steps.Left.Planted;
+                }
+                if (down > 0.1f && slid / down > slide) (slide, slideAt) = (slid / down, $"{card.Id} going {x}, {z}");
+                if (x == 0 && z == 5) strides[card.Id] = steps / 3f;
+            }
+        check(slide < 0.12f, $"feet don't slide while they're on the sand (at most {slide * 100:0} cm a second, {slideAt})");
+        check(strides["Kai"] > strides["Marcus"] * 1.05f, $"small players take quicker steps ({string.Join(", ", strides.Select(s => $"{s.Key} {s.Value * 120:0}"))} a minute)");
     }
 }

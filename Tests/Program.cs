@@ -220,6 +220,11 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Length > 5 && args[0] == "run")
+        {
+            Poses.Run(args[1], args[2], float.Parse(args[3]), float.Parse(args[4]), int.Parse(args[5]), args.Length > 6 ? Mood.Relaxed : Mood.Playing);
+            return 0;
+        }
         if (args.Length > 1 && args[0] == "pause") { foreach (var d in new[] { Volleyball.Screens.Device.Keyboard, Volleyball.Screens.Device.PlayStation }) ScreenTests.Save($"{args[1]}/pause-{d}.html", d); ScreenTests.Save($"{args[1]}/pause-sound.html", Volleyball.Screens.Device.Xbox, true); return 0; }
         if (args.Length > 1 && args[0] == "menus") { MenuTests.Save(args[1]); return 0; }
         if (args.Length == 1 && args[0] == "places") { PlaceTests.Run(Check); return 0; }

@@ -67,6 +67,23 @@ static class Poses
         for (int i = 0; i < Skeleton.Letdowns; i++) Still("sad " + i, Pose.Ready, Mood.Sad, 1.5f, first: i + Skeleton.Letdowns - 1);
     }
 
+    /// <summary>Saves a player walking or running as a row of stills, seen from beside them as they go.</summary>
+    public static void Run(string path, string id, float x, float z, int step, Mood mood = Mood.Playing)
+    {
+        PlayerStats stats = Roster.Find(id).Stats;
+        var p = new Player(0, 0, stats);
+        var body = new Skeleton(stats.HeightMeters, ModelTests.Load(id).Rest);
+        using var file = new StreamWriter(path);
+        for (int t = 0; t < 240 + step * 7; t++)
+        {
+            p.Velocity = new System.Numerics.Vector2(x, z) * System.Math.Min(1, t / 30f);
+            p.Position += new System.Numerics.Vector3(p.Velocity.X, 0, p.Velocity.Y) * Match.TickSeconds;
+            body.Update(p, p.Position + new System.Numerics.Vector3(0, 1, 12), Match.TickSeconds, mood);
+            if (t < 240 || (t - 240) % step != 0) continue;
+            file.WriteLine($"{(t - 240) * 1000 / 120} ms;" + string.Join("|", body.Positions.Select(j => j - p.Position).Zip(body.Rotations, (j, q) => $"{j.X},{j.Y},{j.Z},{q.X},{q.Y},{q.Z},{q.W}")) + ";0,-5,0");
+        }
+    }
+
     /// <summary>Saves one hit, serve, pass or set from a real match as a row of stills, with the time from the touch in milliseconds.</summary>
     public static void Strip(string path, string id, Touch kind, int from, int to, int step, int skip = 0)
     {

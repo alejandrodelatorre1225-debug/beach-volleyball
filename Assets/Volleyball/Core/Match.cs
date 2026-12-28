@@ -281,21 +281,33 @@ namespace Volleyball.Core
 
             foreach (Player p in Players)
             {
-                float side = Court.Side(p.Team);
                 p.ClearActions();
                 p.Receive.Clear();
                 p.Pose = Pose.Ready;
                 p.Recovery = 0;
                 p.Velocity = Vector2.Zero;
                 p.VerticalSpeed = 0;
-                p.Position = p == Server
-                    ? new Vector3(1.5f, 0, side * (Court.HalfLength + 0.5f))
-                    : p.Team == team
-                        ? new Vector3(0, 0, side * 1.5f)
-                        : new Vector3(p.Id % 2 == 0 ? -2f : 2f, 0, side * 5f);
+                p.Position = ServeSpot(p, Server);
             }
             Server.Pose = Pose.ServeReady;
             HoldBall();
+        }
+
+        /// <summary>Where a player stands for a serve.</summary>
+        static Vector3 ServeSpot(Player p, Player server)
+        {
+            float side = Court.Side(p.Team);
+            if (p == server) return new Vector3(1.5f, 0, side * (Court.HalfLength + 0.5f));
+            return p.Team == server.Team ? new Vector3(0, 0, side * 1.5f) : new Vector3(p.Id % 2 == 0 ? -2f : 2f, 0, side * 5f);
+        }
+
+        /// <summary>After a point, everyone takes a moment and then walks back for the next serve.</summary>
+        Vector2 WalkBack(Player p)
+        {
+            if (Winner >= 0 || phaseTimer < 0.9f) return Vector2.Zero;
+            Player server = TeamPlayer(PointWinner, nextServer[PointWinner] ^ (PointWinner == ServingTeam ? 0 : 1));
+            Vector3 to = ServeSpot(p, server) - p.Position;
+            return LimitLength(new Vector2(to.X, to.Z) * 2, 1.7f);
         }
 
         void HoldBall()
@@ -456,6 +468,11 @@ namespace Volleyball.Core
             else if (p.PassArmed)
             {
                 wish *= 0.6f;
+            }
+            else if (Phase == Phase.PointOver)
+            {
+                wish = WalkBack(p);
+                accel = 7;
             }
 
             // A dive at the net stops before the head goes under it, unless it started closer than that.

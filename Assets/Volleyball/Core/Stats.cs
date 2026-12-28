@@ -8,6 +8,9 @@ namespace Volleyball.Core
     {
         public string Name = "Player";
         public float HeightMeters = 1.92f;
+        /// <summary>From -1 (slim) to 1 (strong). Only changes how they move, not how well they play.</summary>
+        public float Build;
+        public bool Woman;
         public int Speed = 75;     // lateral movement
         public int Jump = 75;      // spike and block height
         public int Power = 75;     // hit and serve speed
