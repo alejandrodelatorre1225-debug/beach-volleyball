@@ -458,6 +458,10 @@ namespace Volleyball.Core
                 wish *= 0.6f;
             }
 
+            // A dive at the net stops before the head goes under it, unless it started closer than that.
+            float net = 0.3f;
+            if (p.Lying) net = Math.Max(net, Math.Min(Math.Abs(p.Position.Z), 1.1f * -Court.Side(p.Team) * p.DiveWay.Y));
+
             p.Velocity += LimitLength(wish - p.Velocity, accel * dt);
             p.Position.X += p.Velocity.X * dt;
             p.Position.Z += p.Velocity.Y * dt;
@@ -466,8 +470,8 @@ namespace Volleyball.Core
             float limitZ = Court.HalfLength + Court.FreeZone;
             p.Position.X = Math.Clamp(p.Position.X, -limitX, limitX);
             p.Position.Z = p.Team == 0
-                ? Math.Clamp(p.Position.Z, -limitZ, -0.3f)
-                : Math.Clamp(p.Position.Z, 0.3f, limitZ);
+                ? Math.Clamp(p.Position.Z, -limitZ, -net)
+                : Math.Clamp(p.Position.Z, net, limitZ);
         }
 
         /// <summary>The closest teammates' middles come to each other, in metres.</summary>

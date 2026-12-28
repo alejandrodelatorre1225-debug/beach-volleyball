@@ -186,6 +186,38 @@ static class Program
         return right > 10 && wrong == 0;
     }
 
+    /// <summary>Dives forward from wherever a player stands during a rally, and checks nobody's head goes under the net.</summary>
+    static void NetDives()
+    {
+        float over = -9, back = 0;
+        int dives = 0;
+        for (int seed = 0; seed < 60; seed++)
+        {
+            var match = new Match(Enumerable.Range(0, 4).Select(_ => Rated(75)).ToArray(), seed);
+            var ai = match.Players.Select(p => new ComputerPlayer(match, p, seed + p.Id) { Skill = .6f }).ToArray();
+            var inputs = new PlayerInput[4];
+            bool started = false;
+            for (int tick = 0; tick < 1500; tick++)
+            {
+                for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+                Player p = match.Players[seed % 4];
+                float side = Court.Side(p.Team), before = Math.Abs(p.Position.Z);
+                if (!started && match.Phase == Phase.Rally && before > 1.2f && before < 2.5f)
+                {
+                    inputs[p.Id].DivePressed = true;
+                    inputs[p.Id].Move = new System.Numerics.Vector2(0, -side);
+                }
+                match.Step(inputs);
+                if (!p.IsDiving) { if (started) break; continue; }
+                if (!started) dives++;
+                started = true;
+                over = Math.Max(over, 0.93f - Math.Abs(p.Position.Z));      // the top of the head is 0.93 m ahead of the middle
+                back = Math.Max(back, Math.Abs(p.Position.Z) - before);
+            }
+        }
+        Check(dives > 20 && over < 0 && back < .06f, $"a dive at the net stops with the head on the player's own side ({dives} dives, closest {-over:0.00} m, pushed back {back:0.00} m)");
+    }
+
     static int Main(string[] args)
     {
         if (args.Length > 1 && args[0] == "pause") { foreach (var d in new[] { Volleyball.Screens.Device.Keyboard, Volleyball.Screens.Device.PlayStation }) ScreenTests.Save($"{args[1]}/pause-{d}.html", d); return 0; }
@@ -227,6 +259,7 @@ static class Program
         Console.WriteLine($"   teammates inside each other {r.Overlap:P2} of the time, closest {r.Closest:0.00} m");
         Check(r.Overlap < .001 && r.Closest > .45, "teammates give each other room");
         Check(r.OverDiver < 60, $"nobody stands over a teammate who is lying down ({r.OverDiver / 120f:0.00} seconds in 1500 points)");
+        NetDives();
         Check(r.TwoDives < 30, $"teammates don't dive for the same ball ({r.TwoDives / 120f:0.00} seconds of both diving)");
         Check(!r.Broken, "no double touches, no fourth touches, no stuck rallies");
         Check(r.Average > 5 && r.Average < 25, "rallies are a playable length");

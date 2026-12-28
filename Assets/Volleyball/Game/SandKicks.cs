@@ -23,7 +23,7 @@ namespace Volleyball.Game
 
         public SandKicks(Transform parent)
         {
-            grains = Make(parent, "Sand grains", 1500, 1, false);
+            grains = Make(parent, "Sand grains", 2500, 1, false);
             clouds = Make(parent, "Clouds of sand", 160, 0.45f, true);
         }
 
@@ -77,7 +77,7 @@ namespace Volleyball.Game
                 bool up = p.Airborne;
                 if (f.Up && !up) Kick(at, way * 0.25f, 45, 2.3f, 0.75f);        // landing
                 if (!f.Up && up) Kick(at, -way * 0.2f, 24, 1.8f, 0.55f);         // taking off
-                if (p.IsDiving && !f.Diving) Kick(at, -way * 0.12f, 22, 2.0f, 0.55f);      // pushing off
+                if (p.IsDiving && !f.Diving) Kick(at, -way * 0.12f, 40, 2.4f, 0.8f);      // pushing off
                 if (p.IsDiving)
                 {
                     // The chest and arms plough through the sand once they're down.
@@ -85,7 +85,7 @@ namespace Volleyball.Game
                     if (f.Slid > 0.5f)
                     {
                         f.Slid -= 0.12f;
-                        Kick(at + way.normalized * 0.45f, way * 0.28f, 10, 1.7f, 0.5f);
+                        Kick(at + way.normalized * 0.45f, way * 0.28f, 24, 2.3f, 0.8f);
                     }
                 }
                 float moved = System.Numerics.Vector3.Distance(p.Position, f.Last);
