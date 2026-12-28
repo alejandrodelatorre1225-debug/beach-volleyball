@@ -105,7 +105,7 @@ namespace Volleyball.Game
             texture.SetPixelData(part.Pixels, 0);
             texture.Apply(true, true);
             if (!bumps.TryGetValue(part.File, out Texture2D bump)) bumps[part.File] = bump = PlayerView.Bumps("Parts/" + part.File);
-            return (PlayerView.ToMesh(part.Model, part.File), Materials.Skin(texture, bump));
+            return (PlayerView.ToMesh(part.Model, part.File), Materials.Skin(texture, bump, part.Model.Moves.Length > 0));
         }
 
         static byte[] Digits => digits ??= Resources.Load<TextAsset>("Parts/digits").bytes;

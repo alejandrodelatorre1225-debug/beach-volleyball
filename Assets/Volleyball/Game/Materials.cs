@@ -16,15 +16,13 @@ namespace Volleyball.Game
         }
 
         /// <summary>For players: the picture's alpha is how shiny each spot is.</summary>
-        public static Material Skin(Texture picture, Texture bumps)
+        /// <param name="body">True for a whole body with skin, false for hair, hats and glasses.</param>
+        public static Material Skin(Texture picture, Texture bumps, bool body)
         {
-            Material material = Copy("Skin", "Universal Render Pipeline/Lit", "Standard");
+            Material material = Own("Player");
             material.mainTexture = picture;
             material.SetTexture("_BumpMap", bumps);
-            material.SetFloat("_SmoothnessTextureChannel", 1);
-            material.SetFloat("_Smoothness", 1);
-            material.EnableKeyword("_NORMALMAP");
-            material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            material.SetFloat("_Whole", body ? 1 : 0);
             return material;
         }
 

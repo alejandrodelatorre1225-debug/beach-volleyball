@@ -36,6 +36,16 @@ static class LookDump
                 foreach (var list in new[] { model.Rest, model.Points, model.Normals }) foreach (var v in list) { o.Write(v.X); o.Write(v.Y); o.Write(v.Z); }
                 foreach (var v in model.TexturePoints) { o.Write(v.X); o.Write(v.Y); }
                 o.Write(model.Bones); o.Write(model.Pull); foreach (ushort t in model.Triangles) o.Write(t);
+                o.Write(0);
+                o.Write(model.Moves.Length);
+                foreach (var m in model.Moves)
+                {
+                    float scale = Math.Max(m.By.Select(v => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)))).DefaultIfEmpty(0).Max(), 1e-6f) / 32767;
+                    o.Write(scale); o.Write(m.Ids.Length);
+                    foreach (ushort i in m.Ids) o.Write(i);
+                    foreach (var v in m.By) { o.Write((short)(v.X / scale)); o.Write((short)(v.Y / scale)); o.Write((short)(v.Z / scale)); }
+                    foreach (var v in m.Turn) { o.Write((sbyte)(v.X * 64)); o.Write((sbyte)(v.Y * 64)); o.Write((sbyte)(v.Z * 64)); }
+                }
                 k++;
             }
             n++;

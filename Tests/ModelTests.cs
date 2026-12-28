@@ -19,7 +19,7 @@ static class ModelTests
             float tall = m.Points.Max(p => p.Y);
             bool sound = m.Triangles.All(i => i < m.Points.Length) && m.Bones.All(b => b < Skeleton.Count)
                 && Enumerable.Range(0, m.Points.Length).All(i => m.Pull.Skip(i * 4).Take(4).Sum(b => b) == 255);
-            check(sound && Math.Abs(tall - card.Stats.HeightMeters) < 0.06f && m.Triangles.Length / 3 <= 43000 && File.Exists(Path.Combine(Folder, card.Id + "-bumps.bytes")),
+            check(sound && Math.Abs(tall - card.Stats.HeightMeters) < 0.06f && m.Triangles.Length / 3 <= 50000 && m.Moves.Length == Expression.Count && m.Moves.All(v => v.Ids.Length > 50) && File.Exists(Path.Combine(Folder, card.Id + "-bumps.bytes")),
                 $"{card.Id}'s model is sound: {tall:0.00} m tall with hair, {m.Triangles.Length / 3} triangles");
         }
 
@@ -45,9 +45,12 @@ static class ModelTests
                                 for (int b = 0; b < Skeleton.Count; b++) fits &= Vector3.Distance(m.Rest[b], Part(files[0]).Rest[b]) < 0.002f;
                             }
                         }
+        bool alive = Directory.GetFiles(parts, "*-t*-*-model.bytes").Concat(Directory.GetFiles(parts, "*-long-*-model.bytes")).Select(f => Part(Path.GetFileName(f).Replace("-model.bytes", "")))
+            .Where(m => m.ShapeCount > 0 && m.Points.Length > 15000).All(m => m.Moves.Length == Expression.Count && m.Moves.All(v => v.Ids.Length > 50));
+        check(alive, "built players' faces and arms can move");
         PlayerModel built = Part("male-tank-long").Shaped(PlayerPaint.Shape(new CustomPlayer { Build = 5 }), 2.05f);
         float top = built.Points.Max(p => p.Y);
-        check(whole && fits && most < 45000, $"every mix of built player has its parts, on the same bones ({most} triangles at most)");
+        check(whole && fits && most < 52000, $"every mix of built player has its parts, on the same bones ({most} triangles at most)");
         check(Math.Abs(top - 2.05f) < 0.05f, $"a built player is as tall as they were set to be ({top:0.00} m for 2.05 m)");
 
         // Watch the computer play, and check the bodies stay whole and reach the ball.
@@ -148,6 +151,26 @@ static class ModelTests
         }
         float alike = Enumerable.Range(0, poses.Count).SelectMany(a => Enumerable.Range(0, a).Select(b => Vector3.Distance(poses[a].left, poses[b].left) + Vector3.Distance(poses[a].right, poses[b].right))).Min();
         check(alike > 0.08f, $"nine wins in a row bring nine different celebrations (the closest two are {alike * 100:0} cm apart)");
+
+        // Faces work: a player blinks now and then, grits their teeth in a hit and smiles after a point.
+        var hitter = new Player(1, 0, Roster.Players[0].Stats);
+        var face = new Skeleton(hitter.Stats.HeightMeters, models[0].Rest);
+        float Most(FaceMove move, int ticks, Mood mood)
+        {
+            float top = 0;
+            for (int t = 0; t < ticks; t++)
+            {
+                face.Update(hitter, new Vector3(0, 2, 5), Match.TickSeconds, mood);
+                top = Math.Max(top, face.Face.Amounts[(int)move]);
+            }
+            return top;
+        }
+        bool blinks = Most(FaceMove.Blink, 1200, Mood.Playing) > 0.95f, calm = face.Face.Amounts[(int)FaceMove.Grit] < 0.05f;
+        hitter.Pose = Pose.Swing;
+        bool grits = Most(FaceMove.Grit, 60, Mood.Playing) > 0.5f;
+        hitter.Pose = Pose.Ready;
+        bool smiles = Most(FaceMove.Smile, 600, Mood.Happy) > 0.6f || Most(FaceMove.Open, 600, Mood.Happy) > 0.6f;
+        check(blinks && calm && grits && smiles, $"faces blink ({blinks}), stay calm ({calm}), show effort ({grits}) and joy ({smiles})");
 
         party.Still = true;
         for (int t = 0; t < 240; t++) party.Update(winner, new Vector3(0, 1, -5), Match.TickSeconds, Mood.Relaxed);

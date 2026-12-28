@@ -30,7 +30,7 @@ namespace Volleyball.Game
         {
             touring = true;
             foreach (SoundKind kind in Enum.GetValues(typeof(SoundKind))) menu.Sound[kind] = SoundLevels.Usual;
-            FindFirstObjectByType<AudioListener>().gameObject.AddComponent<SoundRecorder>();
+            FindAnyObjectByType<AudioListener>().gameObject.AddComponent<SoundRecorder>();
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             report.AppendLine($"{SystemInfo.graphicsDeviceName}, {Screen.width} x {Screen.height}");
@@ -40,6 +40,12 @@ namespace Volleyball.Game
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-places") >= 0)
             {
                 yield return Places(folder, report);
+                Application.Quit();
+                yield break;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-close") >= 0)
+            {
+                yield return Close(folder, report);
                 Application.Quit();
                 yield break;
             }
@@ -202,10 +208,69 @@ namespace Volleyball.Game
             Application.Quit();
         }
 
+        /// <summary>Films faces from close by and running players from beside them, with the original players and then built ones.</summary>
+        IEnumerator Close(string folder, StringBuilder report)
+        {
+            CustomPlayer[] made = TourPlayers();
+            Roster.Custom.Clear();
+            Roster.Custom.AddRange(made);
+            Roster.Refresh();
+            menu.ListPlayers();
+            var second = new GameObject("Close camera").AddComponent<Camera>();
+            second.enabled = false;
+            int[][] teams = { new[] { 1, 0, 2, 4 }, new[] { 3, 5, 0, 1 }, new[] { 6, 7, 8, 9 } };
+            for (int t = 0; t < teams.Length; t++)
+            {
+                StartMatch(new MatchSetup { Picks = teams[t], Points = 21 });
+                for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+                yield return new WaitForSeconds(2);
+                yield return Measure("Match " + t, report);
+                second.CopyFrom(view);
+                second.depth = view.depth + 1;
+                second.enabled = true;
+                for (int shot = 0; shot < 20; shot++)
+                {
+                    // Faces first, then the whole body from the side, twice each with a short time between.
+                    int who = shot % 4;
+                    bool face = shot < 12;
+                    if (shot >= 8 && shot < 12)
+                    {
+                        float until = Time.time + 25;
+                        while (Time.time < until && match.Phase != Phase.PointOver) yield return null;
+                        yield return new WaitForSeconds(0.6f);
+                    }
+                    else if (!face)
+                    {
+                        float until = Time.time + 12;
+                        while (Time.time < until && (match.Players[who].Velocity.Length() < 2.5f || match.Players[who].Airborne)) yield return null;
+                    }
+                    for (int k = 0; k < (face ? 1 : 5); k++)
+                    {
+                        PlayerView one = views[who];
+                        float end = Time.time + (face ? 0.5f : 0.06f);
+                        do
+                        {
+                            Vector3 ahead = one.HeadFaces;
+                            ahead.y = 0;
+                            ahead = ahead.normalized;
+                            Vector3 side = Vector3.Cross(Vector3.up, ahead), at = face ? one.Head + Vector3.up * 0.08f : one.Hips;
+                            second.fieldOfView = face ? 17 : 34;
+                            second.transform.position = face ? at + ahead * 1.5f + side * (shot % 2 == 0 ? 0.5f : -0.4f) : at + side * 4 + ahead * 0.8f;
+                            second.transform.LookAt(at);
+                            yield return null;
+                        } while (Time.time < end);
+                        yield return Picture(folder, face ? $"close-{t}-{shot:00}" : $"body-{t}-{shot:00}-{k}");
+                    }
+                }
+                second.enabled = false;
+            }
+            File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
+        }
+
         /// <summary>Records the menu, a match on every court and the pause menu, and notes when each part starts.</summary>
         IEnumerator Listen(string folder)
         {
-            var recorder = FindFirstObjectByType<SoundRecorder>();
+            var recorder = FindAnyObjectByType<SoundRecorder>();
             var notes = new StringBuilder();
             void Note(string what) => notes.AppendLine($"{recorder.Length:0.00} {what}");
             Note("title");

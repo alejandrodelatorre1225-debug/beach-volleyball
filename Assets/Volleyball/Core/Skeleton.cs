@@ -16,7 +16,8 @@ namespace Volleyball.Core
         // Extra pieces of the arms: the top of the upper arm, the end of the forearm, the fingertips and the thumbs.
         ShoulderL, WristL, TipsL, ShoulderR, WristR, TipsR, ThumbL, ThumbR,
         // Fingers and Tips are the middle finger. The others bend at their own knuckles.
-        IndexL, IndexTipL, RingL, RingTipL, PinkyL, PinkyTipL, IndexR, IndexTipR, RingR, RingTipR, PinkyR, PinkyTipR
+        IndexL, IndexTipL, RingL, RingTipL, PinkyL, PinkyTipL, IndexR, IndexTipR, RingR, RingTipR, PinkyR, PinkyTipR,
+        EyeL, EyeR
     }
 
     /// <summary>
@@ -26,7 +27,7 @@ namespace Volleyball.Core
     /// </summary>
     public class Skeleton
     {
-        public const int Count = 41;
+        public const int Count = 43;
         const float PoseHeight = 1.92f;
 
         /// <summary>World position of each bone's start.</summary>
@@ -70,6 +71,13 @@ namespace Volleyball.Core
         /// <summary>Stops the breathing and swaying.</summary>
         public bool Still;
 
+        /// <summary>What the face and the arm muscles are doing.</summary>
+        public readonly Expression Face = new Expression();
+        Vector3 gaze = Vector3.UnitZ;   // from the head to what the eyes look at, as the body faces
+        bool fromTilt;                  // whether the head isn't looking at the ball
+        Mood moodNow;
+        bool shouting;                  // whether this celebration is more of a roar than a smile
+
         public Vector2 Facing => new Vector2(MathF.Sin(yaw), MathF.Cos(yaw));
         public Vector3 this[Bone bone] => Positions[(int)bone];
 
@@ -89,6 +97,7 @@ namespace Volleyball.Core
             void Put(Bone bone, float x, float y, float z) => bones[(int)bone] = new Vector3(x, y, z) * scale;
             Put(Bone.Pelvis, 0, 0.99f, 0); Put(Bone.Spine, 0, 1.12f, 0); Put(Bone.Chest, 0, 1.28f, 0);
             Put(Bone.Neck, 0, 1.6f, -0.02f); Put(Bone.Head, 0, 1.7f, 0);
+            Put(Bone.EyeL, -0.034f, 1.78f, 0.09f); Put(Bone.EyeR, 0.034f, 1.78f, 0.09f);
             for (int side = -1; side <= 1; side += 2)
             {
                 int arm = side < 0 ? 0 : Bone.ClavicleR - Bone.ClavicleL, leg = side < 0 ? 0 : Bone.ThighR - Bone.ThighL;
@@ -158,8 +167,8 @@ namespace Volleyball.Core
                 float sway = MathF.Sin(clock * 0.8f + p.Id) * 0.012f;
                 wantPelvis = new Vector3(0.025f + sway, 0.983f + breath * 0.3f, 0);
                 wantNeck = new Vector3(sway * 0.5f, 1.565f + breath, 0.005f);
-                left = new Vector3(-0.265f, 0.87f + breath, 0.05f);
-                right = new Vector3(0.265f, 0.87f + breath, 0.07f);
+                left = new Vector3(-0.255f, 0.815f + breath, 0.04f);
+                right = new Vector3(0.255f, 0.815f + breath, 0.055f);
                 Both(new Hold(new Vector3(0.35f, -0.2f, -1), new Vector3(-1, 0, -0.35f), 0.05f, 0.38f));
                 stance = 0.15f;
                 if (mood == Mood.Happy) Celebrate();
@@ -174,6 +183,7 @@ namespace Volleyball.Core
                 float t = moodTime % length, beat = MathF.Sin(t * 9);
                 var fist = new Hold(new Vector3(0.7f, -0.6f, 0), new Vector3(-0.6f, 0, 0.8f), 0, 1.35f);
                 speed = 11;
+                shouting = kind == 1 || kind == 2 || kind == 6 || kind == 7;
                 switch (kind)
                 {
                     case 0:     // Both fists up, bouncing.
@@ -471,6 +481,9 @@ namespace Volleyball.Core
                 Math.Clamp(MathF.Atan2(toBall.Y, flat), -0.6f, 0.8f));
             if (tilt.HasValue) wantLook = new Vector2(wantLook.X * 0.3f, tilt.Value);
             look += (wantLook - look) * Blend(9, dt);
+            gaze = tilt.HasValue ? Vector3.UnitZ : new Vector3(aside, toBall.Y, ahead);
+            fromTilt = tilt.HasValue;
+            moodNow = mood;
 
             Solve(p, dt);
         }
@@ -685,11 +698,18 @@ namespace Volleyball.Core
             Attach(Bone.Chest, Bone.Spine, chest);
             Quaternion level = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look.X) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -look.Y);
             Attach(Bone.Neck, Bone.Chest, Quaternion.Slerp(chest, level, 0.4f));
-            Attach(Bone.Head, Bone.Neck, Quaternion.Slerp(chest, level, 0.9f));
+            Quaternion head = Quaternion.Slerp(chest, level, 0.9f);
+            Attach(Bone.Head, Bone.Neck, head);
+            Face.Update(p, moodNow, shouting, gait.Running * steps, fromTilt ? Vector3.UnitZ : Vector3.Transform(gaze, Quaternion.Conjugate(head)), Still, dt);
+            Quaternion eyes = head * Quaternion.CreateFromAxisAngle(Vector3.UnitY, Face.Eyes.X) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, -Face.Eyes.Y);
+            Attach(Bone.EyeL, Bone.Head, eyes);
+            Attach(Bone.EyeR, Bone.Head, eyes);
 
             Arm(Bone.ClavicleL, Bone.ShoulderL, body.Left * scale, body.HoldL, ref rollL, -1, chest, dt);
             Arm(Bone.ClavicleR, Bone.ShoulderR, body.Right * scale, body.HoldR, ref rollR, 1, chest, dt);
             Clasp(chest);
+            Face.Flex(FaceMove.FlexL, Straight(Bone.UpperArmL));
+            Face.Flex(FaceMove.FlexR, Straight(Bone.UpperArmR));
             if (!onFoot)
             {
                 footYawL -= footYawL * Blend(12, dt);
@@ -710,6 +730,10 @@ namespace Volleyball.Core
                 Rotations[i] = Quaternion.Normalize(turn * Rotations[i]);
             }
         }
+
+        /// <summary>How far the wrist is from the shoulder, compared to an arm held straight.</summary>
+        float Straight(Bone upper) => Vector3.Distance(this[upper], this[upper + 2])
+            / (Vector3.Distance(Rest(upper), Rest(upper + 1)) + Vector3.Distance(Rest(upper + 1), Rest(upper + 2)));
 
         void Put(Bone bone, Vector3 position, Quaternion rotation)
         {

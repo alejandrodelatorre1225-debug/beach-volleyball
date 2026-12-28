@@ -8,7 +8,7 @@ PLAYERS = [
          skin='#b07a52', hair='curly', hair_colour='#1d1411', eyes='#3d2817', shorts=-3.2,
          details={'head/head-oval': 0.5, 'nose/nose-scale-vert-decr': 0.2}),
     dict(id='Erik', number=11, height=1.98, sex='male', muscle=1.0, weight=0.60, tall=0.3, face={'caucasian': 1.0},
-         skin='#dba583', hair='swept', hair_colour='#c39a57', eyes='#4f7fa6', beard=0.45, shorts=-3.5, glasses=True, brow=0.7,
+         skin='#dba583', hair='swept', hair_colour='#c39a57', eyes='#4f7fa6', beard=0.45, shorts=-3.5, glasses=True, brow=1.0, freckles=0.5,
          details={'head/head-square': 0.6, 'chin/chin-width-incr': 0.5, 'torso/torso-vshape-incr': 0.4}),
     dict(id='Leo', number=9, height=1.90, sex='male', muscle=0.74, weight=0.45, tall=0.1, face={'caucasian': 0.85, 'african': 0.15},
          skin='#c58d66', hair='short', hair_colour='#2b1c13', eyes='#5d4326', beard=0.85, shorts=-3.3, cap='front', accent='#f1efe8',

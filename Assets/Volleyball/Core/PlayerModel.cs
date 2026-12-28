@@ -16,7 +16,16 @@ namespace Volleyball.Core
             public sbyte[] Turn;
         }
 
+        /// <summary>One thing the face or an arm can do while the game runs. Only the points that move are listed.</summary>
+        public class Move
+        {
+            public ushort[] Ids;
+            public Vector3[] By, Turn;
+        }
+
         Change[] changes = Array.Empty<Change>();
+        /// <summary>In the order of FaceMove. Empty for things that don't move by themselves, like hats.</summary>
+        public Move[] Moves = Array.Empty<Move>();
         /// <summary>Where each bone starts, in metres.</summary>
         public Vector3[] Rest;
         public Vector3[] Points, Normals;
@@ -55,6 +64,18 @@ namespace Volleyball.Core
                 Buffer.BlockCopy(file.ReadBytes(points * 6), 0, change.Move, 0, points * 6);
                 Buffer.BlockCopy(file.ReadBytes(points * 3), 0, change.Turn, 0, points * 3);
             }
+            if (file.BaseStream.Position == file.BaseStream.Length) return model;
+
+            model.Moves = new Move[file.ReadInt32()];
+            for (int m = 0; m < model.Moves.Length; m++)
+            {
+                float scale = file.ReadSingle();
+                int count = file.ReadInt32();
+                var move = model.Moves[m] = new Move { Ids = new ushort[count], By = new Vector3[count], Turn = new Vector3[count] };
+                for (int i = 0; i < count; i++) move.Ids[i] = file.ReadUInt16();
+                for (int i = 0; i < count; i++) move.By[i] = new Vector3(file.ReadInt16(), file.ReadInt16(), file.ReadInt16()) * scale;
+                for (int i = 0; i < count; i++) move.Turn[i] = new Vector3(file.ReadSByte(), file.ReadSByte(), file.ReadSByte()) / 64f;
+            }
             return model;
         }
 
@@ -87,6 +108,7 @@ namespace Volleyball.Core
                 shaped.Normals[i] = Vector3.Normalize(shaped.Normals[i]);
             }
             for (int i = 0; i < Rest.Length; i++) shaped.Rest[i] *= height;
+            shaped.Moves = Array.ConvertAll(Moves, m => new Move { Ids = m.Ids, By = Array.ConvertAll(m.By, v => v * height), Turn = m.Turn });
             return shaped;
         }
 
@@ -105,6 +127,6 @@ namespace Volleyball.Core
             stored.Z * (team * stored.X + trim * stored.Y + dark * Math.Max(0, 1 - stored.X - stored.Y));
 
         /// <summary>The part of the texture that holds the outfit, as fractions of its width and height from the bottom left.</summary>
-        public const float OutfitLeft = 0.5f, OutfitBottom = 0.25f;
+        public const float OutfitLeft = 0.5f, OutfitBottom = 0.625f;
     }
 }

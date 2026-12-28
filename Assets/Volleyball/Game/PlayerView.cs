@@ -11,6 +11,8 @@ namespace Volleyball.Game
     {
         readonly Player player;
         readonly Skeleton skeleton;
+        readonly List<SkinnedMeshRenderer> faces = new List<SkinnedMeshRenderer>();
+        readonly float[] shown = new float[Expression.Count];
         readonly Transform[] bones = new Transform[Skeleton.Count];
         readonly GameObject body;
         readonly Transform marker;
@@ -69,6 +71,7 @@ namespace Volleyball.Game
                 skin.localBounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
                 skin.quality = SkinQuality.Bone4;
                 skin.sharedMaterial = material;
+                if (mesh.blendShapeCount == Expression.Count) faces.Add(skin);
             }
 
             markerMaterial = Materials.Unlit(Color.white);
@@ -91,10 +94,21 @@ namespace Volleyball.Game
                 System.Numerics.Quaternion q = skeleton.Rotations[i];
                 bones[i].SetPositionAndRotation(middle + turn * (skeleton.Positions[i].ToUnity() - middle), turn * new Quaternion(q.X, q.Y, q.Z, q.W));
             }
+            for (int i = 0; i < shown.Length; i++)
+            {
+                float amount = skeleton.Face.Amounts[i];
+                if (Mathf.Abs(amount - shown[i]) < 0.004f) continue;
+                shown[i] = amount;
+                foreach (SkinnedMeshRenderer face in faces) face.SetBlendShapeWeight(i, amount * 100);
+            }
             marker.gameObject.SetActive(mark.HasValue);
             if (mark.HasValue) markerMaterial.color = mark.Value;
             marker.position = new Vector3(place.X, 0.012f, place.Z);
         }
+
+        public Vector3 Head => bones[(int)Bone.Head].position;
+        public Vector3 HeadFaces => bones[(int)Bone.Head].forward;
+        public Vector3 Hips => bones[(int)Bone.Pelvis].position;
 
         public bool Visible { set => body.SetActive(value); }
 
@@ -129,6 +143,17 @@ namespace Volleyball.Game
             mesh.SetTriangles(model.Triangles, 0);
             mesh.RecalculateBounds();
             mesh.RecalculateTangents();     // for the bumps
+            for (int m = 0; m < model.Moves.Length; m++)
+            {
+                PlayerModel.Move move = model.Moves[m];
+                Vector3[] by = new Vector3[count], turn = new Vector3[count];
+                for (int i = 0; i < move.Ids.Length; i++)
+                {
+                    by[move.Ids[i]] = move.By[i].ToUnity();
+                    turn[move.Ids[i]] = move.Turn[i].ToUnity();
+                }
+                mesh.AddBlendShapeFrame(((FaceMove)m).ToString(), 100, by, turn, null);
+            }
             mesh.UploadMeshData(true);
             return mesh;
         }
@@ -174,7 +199,7 @@ namespace Volleyball.Game
             {
                 string key = id + ColorUtility.ToHtmlStringRGB(team);
                 if (materials.TryGetValue(key, out Material material)) return material;
-                return materials[key] = Materials.Skin(Dressed(id, team), Bumps("Players/" + id));
+                return materials[key] = Materials.Skin(Dressed(id, team), Bumps("Players/" + id), true);
             }
 
             /// <summary>The player's texture with the outfit coloured for their team.</summary>

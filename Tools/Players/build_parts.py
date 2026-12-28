@@ -4,11 +4,12 @@
 
 Bodies are one metre tall and carry shape changes (slim, strong and face shapes) that the game blends in.
 Nothing here has a final colour. Textures hold amounts, and the game mixes in the chosen colours:
-  body, left half     red: brightness, green: redness of lips and cheeks, blue: brows and lashes,
+  body, skin          red: brightness, green: redness of lips and cheeks, blue: brows and lashes,
                       alpha: beard (0 to 0.5) or hair under the skin of the scalp (0.5 to 1)
   body, shirt area    red: across the body, green: up the body, blue: brightness, alpha: depth, or above 0.9 for trim
   body, shorts area   red: side stripe, green: hem, blue: brightness
-  body, eyes          red: brightness, green: iris
+  body, eyes          red: brightness, green: iris, blue: 1, alpha: how red the white is
+  body, teeth, lashes red, green and blue: the colour
   hair, hats, glasses red: brightness, green: accent colour, blue: hair colour
 """
 import io, struct, sys
@@ -53,6 +54,7 @@ class Figure:
         self.size = 1 / (high - low)
         points = (points - [0, low, 0]) * self.size
         points[:, 2] -= points[base.joints['upperleg01.L____head']].mean(0)[2]
+        points = bp.define_muscle(base, points, 1.6 if sex == 'male' else 1.1, 1.9)
         self.points = points
         joint = {k: points[v].mean(0) for k, v in base.joints.items()}
         at = lambda name: joint[name + '____head']
@@ -61,6 +63,10 @@ class Figure:
         for s in 'LR':
             for bone, name in bp.JOINTS.items():
                 bones[bone + s] = at(f'{name}.{s}')
+        for s in 'LR':
+            eye = np.unique([c[0] for f in base.groups[f'helper-{s.lower()}-eye'] for c in f])
+            low, high = points[eye].min(0), points[eye].max(0)
+            bones['Eye' + s] = np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, high[2] - (high[0] - low[0]) / 2 * 1.08])
         self.rest = np.array([bones[b] for b in BONES])
         self.body = bp.from_group(base, points, 'body', masks)
         self.normals = self.body.normals()
@@ -76,6 +82,9 @@ class Family:
         d, _ = cKDTree(base.points[lashes]).query(base.points)
         self.masks = np.stack([np.maximum(lip / lip.max(), top / top.max()), np.clip(1 - d / 0.07, 0, 1)], 1)
         self.middle = Figure(base, sex, {}, self.masks)
+        # The expressions need the body's size, so its skin is made again to pick them up.
+        base.prepare_moves(PLAIN, self.middle.size)
+        self.middle.body = bp.from_group(base, self.middle.points, 'body', self.masks)
         self.shapes = [Figure(base, sex, change, self.masks) for change in SHAPES]
         self.tree = cKDTree(self.middle.body.p)
 
@@ -91,7 +100,7 @@ class Family:
         return [(spread(s.body.p - self.middle.body.p), spread(s.normals - self.middle.normals), s.rest - self.middle.rest) for s in self.shapes]
 
 
-def save(family, name, folder, p, uv, w, normal, tris, picture, bumps, body=False):
+def save(family, name, folder, p, uv, w, moves, normal, tris, picture, bumps, body=False):
     flip = np.array([-1, 1, 1])
     best = np.argsort(-w, 1)[:, :4]
     amount = np.take_along_axis(w, best, 1)
@@ -110,6 +119,8 @@ def save(family, name, folder, p, uv, w, normal, tris, picture, bumps, body=Fals
         data.write((rest * flip).astype('<f4').tobytes() + struct.pack('<f', scale))
         data.write(np.round(move * flip / scale).astype('<i2').tobytes())
         data.write(np.clip(np.round(turn * flip * 64), -127, 127).astype(np.int8).tobytes())
+    if body:
+        bp.write_moves(data, p, moves, normal, tris, flip)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f'{name}-model.bytes').write_bytes(data.getvalue())
     image = io.BytesIO()
@@ -121,7 +132,9 @@ def save(family, name, folder, p, uv, w, normal, tris, picture, bumps, body=Fals
 
 def lit(pieces):
     p, t, n = [], [], 0
-    for _, x in pieces:
+    for kind, x in pieces:
+        if kind == 'lash':
+            continue
         p.append(x.p); t.append(x.tris + n); n += len(x.p)
     return np.concatenate(p), np.concatenate(t)
 
@@ -135,8 +148,12 @@ def paint(final, around, width, height, colour, look):
     for i, (kind, x) in enumerate(final):
         nn = x.normals()
         # Light is measured on a body of real size, because the rays have a fixed length.
+        if kind == 'lash':
+            nn[:] = np.array([0, 0.5, 0.866])
         sky = bp.shade_by_rays(x.p * 1.9, nn, around[0] * 1.9, around[1], 40)
         normals.append(nn)
+        if kind == 'lash':
+            continue
         bp.paint_values(x, np.concatenate([x.p, x.base, sky[:, None], x.masks], 1), values, cover, part, i)
     image, high = np.zeros((height, width, 4)), np.zeros((height, width), np.float32)
     for i, (kind, _) in enumerate(final):
@@ -144,7 +161,7 @@ def paint(final, around, width, height, colour, look):
         if here.any():
             v = values[here].astype(float)
             image[here] = colour(kind, v[:, :3], v[:, 3:6], np.clip(v[:, 6], 0, 1), v[:, 7:])
-            high[here] = bp.bump_height(kind, v[:, :3] * 1.9, v[:, 3:6], look)
+            high[here] = bp.bump_height(kind, v[:, :3] * 1.9, v[:, 3:6], look, v[:, 7:])
     near = ndimage.distance_transform_edt(~cover, return_distances=False, return_indices=True)
     image = image[near[0], near[1]]
     bumps = bp.bump_picture(high, values[..., :3] * 1.9, part, cover)
@@ -153,29 +170,25 @@ def paint(final, around, width, height, colour, look):
 
 def skin_amounts(p, b, light, masks, sex):
     p = p * 1.9
-    x, y, z = np.abs(b[:, 0]), b[:, 1], b[:, 2]
-    near = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r))
-    bright = (1 + 0.045 * noise(p, 9) + 0.035 * noise(p, 40, 1) + 0.03 * noise(p, 220, 2)) * (0.50 + 0.50 * light ** 0.8)
-    red = 0.25 * near(0.42, 6.98, 1.25, 0.24) + 0.25 * near(0, 6.98, 1.75, 0.16) + 0.35 * near(0.85, 7.17, 0.25, 0.25) + 0.25 * step(4.05, 4.6, x)
-    inside, corner_of_lips = bp.mouth(b)
-    lips = np.maximum(masks[:, 0], corner_of_lips)
-    bright = np.maximum(bright, 0.85 * corner_of_lips) * (1 - 0.65 * inside)
-    red = np.maximum(np.maximum(red, step(0.30, 0.62, lips) * 0.9), inside * 0.9)
-    t = np.clip((x - 0.10) / 0.42, 0, 1)
-    arch = 7.445 + 0.075 * np.sin(t * 2.2) - 0.03 * t
-    thick = (0.045 if sex == 'male' else 0.030) * (1 - 0.65 * t ** 2)
-    brows = step(1.25, 0.65, np.abs(y - arch) / thick) * step(0.07, 0.13, x) * step(0.55, 0.47, x) * step(0.9, 1.1, z)
-    grain = np.clip(0.75 + 0.35 * noise(p * [2.2, .6, 1], 320, 4), 0, 1)
-    hair = np.maximum(brows * grain * 0.9, step(0.45, 0.85, masks[:, 1]) * (0.8 if sex == 'female' else 0.5))
-    top = np.interp(z, [0.3, 0.55, 0.8, 1.05, 1.3, 1.5], [7.20, 7.10, 6.84, 6.66, 6.60, 6.68])
-    low = 6.14 + 0.38 * np.clip(1.15 - z, 0, 1)
-    jaw = step(-0.03, 0.10, top - y) * step(-0.03, 0.12, y - low) * step(0.36, 0.48, z) * step(0.72, 0.69, x)
-    lip_top = step(0.27, 0.21, x) * step(6.66, 6.70, y) * step(6.83, 6.79, y) * step(1.3, 1.4, z)
-    corner = np.exp(-((x - 0.25) / 0.045) ** 2) * step(6.80, 6.74, y) * step(6.4, 6.5, y) * step(1.2, 1.3, z)
-    beard = np.maximum(np.maximum(jaw, lip_top), corner) * (1 - step(0.18, 0.42, lips)) * np.clip(grain, 0.35, 1)
-    scalp = step(-0.03, 0.10, hairline(b)) * step(6.4, 6.6, y) * np.clip(0.8 + 0.25 * noise(p, 420, 6), 0, 1)
-    alpha = np.where(hairline(b) > -0.03, 0.5 + 0.5 * scalp, 0.49 * beard)
-    alpha = np.where((y < 6.0) | ((hairline(b) > -0.03) & (scalp <= 0.01)), 0, alpha)
+    y = b[:, 1]
+    face, body = bp.face_map(p, b, masks, dict(sex=sex)), bp.body_map(p, b)
+    dots = bp.dots
+    bright = 1 + 0.05 * noise(p, 9) + 0.045 * noise(p, 38, 1) + 0.03 * noise(p, 120, 2) + 0.03 * noise(p, 420, 3)
+    bright *= 1 - 0.13 * face['pores'] * dots(p, 760, 0.75, 3)
+    bright *= 1 - 0.10 * face['under'] - 0.05 * face['socket'] - 0.05 * body['veins']
+    bright *= 1 + face['lips'] * (0.12 * noise(p * [1, .12, .12], 1100, 16) + 0.06 * noise(p, 300, 17))
+    light = np.maximum(light, 0.8 * face['corner'] * (1 - face['inside']))
+    bright *= 0.42 + 0.58 * np.clip(light, 0, 1) ** 0.8
+    # Folds are warmer than the rest.
+    red = 0.10 + 0.16 * noise(p, 22, 14) + 0.10 * noise(p, 75, 15) + 0.30 * face['red'] + 0.22 * body['hands'] + 0.22 * body['elbow'] + 0.16 * face['under'] + 0.25 * (1 - light)
+    red = np.maximum(np.clip(red, 0, 0.6), 0.60 * face['lips'])
+    red = np.maximum(red, 0.7 * face['rim'] * (y < 7.27))
+    bright, red = bright * (1 - 0.68 * face['inside']), np.maximum(red, face['inside'])
+    hair = np.maximum(face['brows'], face['lid'] * (0.85 if sex == 'female' else 0.55))
+    beard = np.clip(face['beard'] * (0.35 + 0.65 * face['bristle']), 0, 1)
+    scalp = face['scalp'] * np.clip(0.8 + 0.25 * noise(p, 620, 6), 0, 1)
+    alpha = np.where(hairline(b) > -0.05, 0.5 + 0.5 * scalp, 0.49 * beard)
+    alpha = np.where((y < 6.0) | ((hairline(b) > -0.05) & (scalp <= 0.01)), 0, alpha)
     return np.stack([bright * 0.8, red, hair, alpha], 1)
 
 
@@ -187,24 +200,25 @@ def build_body(family, shirt, shorts, folder):
     top, legs, hidden = bp.make_outfit(base, middle.points * tall, masks, look)
     for x in (top, legs):
         x.p = x.p / tall
-    pieces = [('skin', middle.body.clip(-hidden(middle.body.base)))]
-    eyes = {}
-    for s in 'lr':
-        eye = bp.welded(base, middle.points, f'helper-{s}-eye', masks)
-        eye.w[:] = np.eye(len(BONES))[BONES.index('Head')]
-        eyes['eye' + s] = eye.p.mean(0) * [1, 1, 0] + [0, 0, eye.p[:, 2].max()]
-        pieces.append(('eye' + s, eye))
+    skin = middle.body.clip(-hidden(middle.body.base))
+    skin.p = skin.p * tall
+    skin = bp.tuck(skin, hidden)
+    skin.p = skin.p / tall
+    pieces = [('skin', skin)]
+    pieces += bp.add_face(base, middle.points * tall, masks)[0]
+    for kind, x in pieces[1:]:
+        x.p = x.p / tall
     pieces += [('shirt', top), ('shorts', legs)]
     around = lit(pieces)
 
     final = []
     for kind, x in pieces:
         if kind == 'skin':
-            x.uv = x.uv * [0.5, 1]
+            x = bp.arrange_skin(x)
         elif kind == 'shirt':
             sleeve = bp.SLEEVES[shirt]
             torso = x.clip(-bp.on_arm(x.base)) if sleeve else x
-            final.append((kind, lay_around(torso, [0, torso.p[:, 2].mean()], (0.505, 0.55, 0.875, 0.995))))
+            final.append((kind, lay_around(torso, [0, torso.p[:, 2].mean()], (0.505, 0.775, 0.875, 0.9975))))
             for side, at in ((1, 0.88), (-1, 0.94)) if sleeve else ():
                 arm = x.clip(np.where(x.base[:, 0] * side > 0, bp.on_arm(x.base), -1))
                 # Turn the sleeve upright to wrap its texture around it.
@@ -220,7 +234,7 @@ def build_body(family, shirt, shorts, folder):
                 bend = np.stack([np.interp(y, steps, [(lambda q: (q.min() + q.max()) / 2)(arm.p[np.argsort(np.abs(y - s))[:60], i]) for s in steps]) for i in (0, 2)], 1)
                 arm.p[:, [0, 2]] -= bend
                 arm.masks = np.concatenate([arm.masks, bend], 1)
-                arm = lay_around(arm, [0, 0], (at, 0.55, at + 0.055, 0.995))
+                arm = lay_around(arm, [0, 0], (at, 0.775, at + 0.055, 0.9975))
                 arm.p[:, [0, 2]] += arm.masks[:, -2:]
                 arm.masks = arm.masks[:, :-2]
                 arm.p = arm.p @ turn + middle.rest[bone]
@@ -229,11 +243,8 @@ def build_body(family, shirt, shorts, folder):
         elif kind == 'shorts':
             for half, at in ((x.clip(x.p[:, 0]), 0.505), (x.clip(-x.p[:, 0]), 0.755)):
                 axis = half.p[half.base[:, 1] < half.base[:, 1].min() + 0.5].mean(0)
-                final.append((kind, lay_around(half, [axis[0], axis[2]], (at, 0.255, at + 0.24, 0.545))))
+                final.append((kind, lay_around(half, [axis[0], axis[2]], (at, 0.6275, at + 0.24, 0.7725))))
             continue
-        else:
-            q = x.p - x.p.min(0)
-            x.uv = q[:, :2] / q[:, :2].max() * [0.055, 0.11] + [0.88 if kind == 'eyel' else 0.94, 0.13]
         final.append((kind, x))
 
     def colour(kind, p, b, sky, m):
@@ -252,20 +263,20 @@ def build_body(family, shirt, shorts, folder):
             stripe = step(0.013, 0.011, np.abs(p[:, 2] + 0.003)) * step(0, 0.05, outside)
             length = look['shorts']
             return np.stack([stripe, step(length + 0.24, length + 0.20, b[:, 1]), shade, one], 1)
-        c = eyes[kind]
-        q = (p - c) * 1.9
-        d = np.hypot(q[:, 0], q[:, 1])
-        iris = step(0.0066, 0.0060, d)
-        bright = blend(np.full((len(p), 1), 0.92), 0.45, iris)
-        bright = blend(bright, (0.9 + 0.3 * noise(p * [1.9, 1.9, 0], 900))[:, None], step(0.0058, 0.0052, d))
-        bright = blend(bright, 0.02, step(0.0027, 0.0022, d))
-        glint = step(0.0013, 0.0008, np.hypot(q[:, 0] - 0.0016, q[:, 1] - 0.0022))
-        bright = blend(bright, 1.0, glint)[:, 0] * np.interp(q[:, 1], [-0.006, 0.002, 0.007], [1, 0.95, 0.5])
-        return np.stack([bright, iris * (1 - glint), none, one], 1)
+        if kind == 'teeth':
+            return np.concatenate([bp.paint_tooth(m[:, 0], m[:, 1]), 0.1 * one[:, None]], 1)
+        if kind == 'tongue':
+            return np.concatenate([np.tile(bp.rgb('#a4524e'), (len(p), 1)) * (0.5 + 0.5 * sky)[:, None], 0.1 * one[:, None]], 1)
+        bright, iris, pupil, red, dim = bp.eye_parts(b, m[:, 0])
+        # Halfway bright is the eye's own colour.
+        shown = np.where(iris > 0.5, bright * 0.5, 0.91) * (1 - 0.97 * pupil) * dim
+        return np.stack([np.clip(shown, 0, 1), iris, one, red], 1)
 
-    picture, bumps, normals = paint(final, around, bp.SIZE * 2, bp.SIZE, colour, look)
-    p, uv, w, normal, tris = bp.together(final, normals, 34000)
-    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, normal, tris, picture, bumps, True)
+    picture, bumps, normals = paint(final, around, bp.SIZE, bp.SIZE, colour, look)
+    spot = [int(bp.LASH_SPOT[1] * bp.SIZE), int(bp.LASH_SPOT[0] * bp.SIZE)]
+    picture[spot[0] - 24:spot[0] + 24, spot[1] - 24:spot[1] + 24] = [14, 11, 10, 25]
+    p, uv, w, moves, normal, tris = bp.together(final, normals, 38000)
+    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, moves, normal, tris, picture, bumps, True)
 
 
 def build_part(family, name, look, kinds, folder, triangles, size=512):
@@ -298,8 +309,8 @@ def build_part(family, name, look, kinds, folder, triangles, size=512):
     def colour(kind, p, b, sky, m):
         one, none = np.ones(len(p)), np.zeros(len(p))
         if kind == 'hair':
-            q, along = p * tall, [1, .3, .3] if look['hair'] not in ('curly', 'afro') else [1, 1, 1]
-            strands = 1 + 0.22 * noise(q * along, 420, 3) + 0.16 * noise(q * along, 170) + 0.05 * noise(q, 60)
+            q = p * tall
+            strands = 1 + 0.20 * bp.hair_lines(look, q, b) + 0.05 * noise(q, 60)
             if look.get('bun'):
                 row = np.abs(np.sin(q[:, 0] * 330))
                 strands = strands * (0.35 + 0.95 * row) * (1 + 0.3 * np.sin(q[:, 2] * 700 + np.sign(np.sin(q[:, 0] * 330))))
@@ -309,8 +320,8 @@ def build_part(family, name, look, kinds, folder, triangles, size=512):
         return np.stack([one * 0.06, none, none, one], 1)
 
     picture, bumps, normals = paint(final, around, size, size, colour, look)
-    p, uv, w, normal, tris = bp.together(final, normals, triangles)
-    save(family, name, folder, p, uv, w, normal, tris, picture, bumps)
+    p, uv, w, moves, normal, tris = bp.together(final, normals, triangles)
+    save(family, name, folder, p, uv, w, moves, normal, tris, picture, bumps)
 
 
 def everything(family, folder, wanted):

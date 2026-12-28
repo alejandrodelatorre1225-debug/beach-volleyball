@@ -58,7 +58,9 @@ namespace Volleyball.Core
             Vector3 stripe = Vector3.Distance(shorts, accent) < 0.2f ? (shorts.Length() > 0.9f ? dark : Vector3.One * 0.9f) : accent;
             float beard = p.Woman || p.Beard == BeardStyle.None ? 0 : p.Beard == BeardStyle.Stubble ? 0.38f : 0.92f;
             float scalp = p.Hair == HairStyle.Bald ? 0.10f : p.Hair == HairStyle.Buzz ? 0.80f : p.Hair == HairStyle.Mohawk ? 0.45f : 0.9f;
-            int half = width / 2, shirtFrom = (int)(height * 0.5475f), shortsFrom = height / 4;
+            int half = width / 2, shirtFrom = (int)(height * 0.77375f), shortsFrom = (int)(height * 0.625f);
+            // The strip with an eye, the teeth and the lashes. Everything else below the outfit is skin.
+            int stripFrom = (int)(height * 0.3975f), stripTo = height / 2;
             int sleevesFrom = (int)(width * 0.8765f);
 
             Parallel.For(0, height, y =>
@@ -69,11 +71,17 @@ namespace Volleyball.Core
                     float r = from[i] / 255f, g = from[i + 1] / 255f, b = from[i + 2] / 255f, a = from[i + 3] / 255f;
                     Vector3 c;
                     float shine;
-                    if (x < half)
+                    if (x < half || y < stripFrom)
                     {
                         // Lips are damp. Hair and stubble are dull.
                         shine = a > 0.05f ? 0.26f : 0.40f + 0.2f * Soft(0.6f, 0.9f, g);
                         c = Vector3.Lerp(skin, red, g);
+                        if (g > 0.75f)
+                        {
+                            // The inside of the mouth. It doesn't mirror the sky, so it has no shine at all.
+                            c = Vector3.Lerp(c, new Vector3(0.62f, 0.24f, 0.23f), (g - 0.75f) * 4);
+                            shine = 0;
+                        }
                         if (a > 0.5f) c = Vector3.Lerp(c, hair * 0.9f, (a - 0.5f) * 2 * scalp);
                         else if (a > 0) c = Vector3.Lerp(c, hair * 0.85f, a * 2 * beard);
                         c = Vector3.Lerp(c, hair * 0.75f, b) * (r / 0.8f);
@@ -91,9 +99,18 @@ namespace Volleyball.Core
                         c = Vector3.Lerp(shorts, stripe, Math.Max(r, g)) * b;
                         shine = 0.20f;
                     }
+                    else if (y >= stripTo) (c, shine) = (Vector3.Zero, 0);
+                    else if (b < 0.99f)
+                    {
+                        // Teeth, tongue and lashes already have their colours.
+                        c = new Vector3(r, g, b);
+                        shine = 0.6f;
+                    }
                     else
                     {
-                        c = Vector3.Lerp(new Vector3(0.99f, 0.97f, 0.94f), eyes, g) * r;
+                        // Halfway bright is the iris as picked. The white is a little pink at the edges.
+                        Vector3 white = Vector3.Lerp(new Vector3(0.95f, 0.93f, 0.90f), new Vector3(0.80f, 0.56f, 0.50f), a) * (r / 0.91f);
+                        c = Vector3.Lerp(white, eyes * (r * 2), g);
                         shine = 0.92f;
                     }
                     Put(to, i, c, shine);
