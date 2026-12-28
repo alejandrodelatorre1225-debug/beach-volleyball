@@ -19,6 +19,7 @@ These come from the finished Windows game playing itself. It runs at about 170 f
 - **Build your own player.** Pick a body, height, face, hair and outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
 - **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
 - **Three courts.** A Fiji beach with a turquoise lagoon, a college campus in early autumn, and a jungle clearing between a waterfall and an old temple. Each has its own light, wind and sound.
+- **Original music.** Three songs for the menus and between points. Rallies have only the game, the waves and the birds. Music, background and game sounds each have a volume slider.
 - **One or two people.** Play both teammates yourself, or each control one.
 - **A phone is a controller.** Scan the code on the screen. There is no app to install.
 
@@ -57,6 +58,7 @@ The pause screen shows these for whichever controller you're using.
 | `Assets/Volleyball/Game` | The Unity side: drawing, sound, controllers and the match loop |
 | `Tools/Players` | Python that builds the player models |
 | `Tools/Places` | Python that paints the pictures for the courts: sand, bark, leaves, bricks and skies |
+| `Tools/Music` | Python that writes and plays the songs |
 | `Tests` | Checks that run without Unity |
 
 - **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
@@ -64,7 +66,7 @@ The pause screen shows these for whichever controller you're using.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
 - **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
 - **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
-- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts.
+- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, or `-sound` to record what the game sounds like. Tests are silent.
 - **Everything around the court is grown, not downloaded.** Palms, oaks and jungle trees come from a few rules, and a custom shader adds wind, sunlight through the leaves, footprints and waves.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 

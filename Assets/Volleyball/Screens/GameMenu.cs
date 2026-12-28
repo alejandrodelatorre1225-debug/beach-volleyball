@@ -5,10 +5,10 @@ using Volleyball.Core;
 
 namespace Volleyball.Screens
 {
-    public enum MenuPage { Title, Join, Pick, Settings, MyPlayers, Builder, Phone, Controls, Result }
+    public enum MenuPage { Title, Join, Pick, Settings, MyPlayers, Builder, Phone, Controls, Sound, Result }
 
     /// <summary>
-    /// Every menu outside a match: the title, joining, choosing players, match settings, building players, connecting a phone and the result.
+    /// Every menu outside a match: the title, joining, choosing players, match settings, building players, connecting a phone, sound and the result.
     /// It holds no Unity code. The game passes in presses, and reads what was chosen from the events.
     /// </summary>
     public class GameMenu : IScreen
@@ -39,8 +39,10 @@ namespace Volleyball.Screens
         public int PhonesConnected;
         public bool FullScreen = true;
 
-        readonly ButtonColumn title = new ButtonColumn(130, 300, 620, 74, 12,
-            "Play the computer", "Team up with a friend", "Play against a friend", "My players", "Use an iPhone as a controller", "Controls", Look.WindowLabel(true), "Quit");
+        public readonly SoundLevels Sound = new SoundLevels();
+        readonly SoundPanel sound;
+        readonly ButtonColumn title = new ButtonColumn(130, 300, 620, 66, 10,
+            "Play the computer", "Team up with a friend", "Play against a friend", "My players", "Use an iPhone as a controller", "Controls", "Sound", Look.WindowLabel(true), "Quit");
         readonly ButtonColumn result = new ButtonColumn(130, 700, 430, 80, 16, "Play again", "Choose players", "Main menu");
         readonly ButtonColumn mine = new ButtonColumn(110, 280, 480, 78, 14);
         ButtonColumn names;
@@ -59,6 +61,7 @@ namespace Volleyball.Screens
 
         public GameMenu()
         {
+            sound = new SoundPanel(Sound, 130, 360, 620);
             ListPlayers();
             Builder.Done += FinishBuilding;
             Builder.Deleted += DeleteBuilt;
@@ -107,6 +110,7 @@ namespace Volleyball.Screens
                 case MenuPage.Pick: MoveCursor(step); break;
                 case MenuPage.MyPlayers: mine.Move(step); break;
                 case MenuPage.Builder: Builder.Move(step); break;
+                case MenuPage.Sound: sound.Move(step); break;
             }
         }
 
@@ -116,6 +120,7 @@ namespace Volleyball.Screens
             else if (Page == MenuPage.Controls) Device = ControlsPanel.Next(Device, step);
             else if (Page == MenuPage.Settings) Change(step);
             else if (Page == MenuPage.Builder) Builder.Side(step);
+            else if (Page == MenuPage.Sound) sound.Side(step);
         }
 
         /// <param name="person">Which controller pressed the button. People join with their own controller.</param>
@@ -140,6 +145,7 @@ namespace Volleyball.Screens
                     Build(mine.Selected < Roster.Custom.Count ? Roster.Custom[mine.Selected] : BuilderScreen.Fresh(random));
                     break;
                 case MenuPage.Builder: Builder.Confirm(mouse); break;
+                case MenuPage.Sound: sound.Confirm(mouse); break;
                 case MenuPage.Phone:
                 case MenuPage.Controls: OpenTitle(); break;
             }
@@ -177,6 +183,7 @@ namespace Volleyball.Screens
                 case MenuPage.Result: return result.Point(x, y);
                 case MenuPage.MyPlayers: return mine.Point(x, y);
                 case MenuPage.Builder: return Builder.Point(x, y);
+                case MenuPage.Sound: return sound.Point(x, y);
                 case MenuPage.Pick:
                     int before = names.Selected;
                     if (!names.Point(x, y)) return false;
@@ -227,7 +234,11 @@ namespace Volleyball.Screens
                     PhoneOpened?.Invoke();
                     break;
                 case 5: Page = MenuPage.Controls; break;
-                case 6: WindowChanged?.Invoke(); break;
+                case 6:
+                    sound.Open();
+                    Page = MenuPage.Sound;
+                    break;
+                case 7: WindowChanged?.Invoke(); break;
                 default: Quit?.Invoke(); break;
             }
         }
@@ -340,7 +351,7 @@ namespace Volleyball.Screens
                 case MenuPage.Title:
                     surface.Box(-2000, -2000, 2880, 5080, 0, new Tint(0x07182B, 0.72f));
                     Look.Title(surface, "Beach Volleyball", null, 130, 130);
-                    title.Labels[6] = Look.WindowLabel(FullScreen);
+                    title.Labels[7] = Look.WindowLabel(FullScreen);
                     title.Draw(surface);
                     Help(surface, 130, title.Bottom + 6, "to choose", null);
                     break;
@@ -357,6 +368,12 @@ namespace Volleyball.Screens
                     surface.Text("the controller.", 130, 366, 480, 36, 26, false, Align.Left, Look.Soft);
                     Help(surface, 130, 430, null, "to go back");
                     ControlsPanel.Draw(surface, Device);
+                    break;
+                case MenuPage.Sound:
+                    surface.Box(-2000, -2000, 2880, 5080, 0, new Tint(0x07182B, 0.72f));
+                    Look.Title(surface, "Sound", "Left and right change how loud it is.", 130, 130);
+                    sound.Draw(surface);
+                    Help(surface, 130, sound.Bottom + 6, null, "to go back");
                     break;
                 case MenuPage.Result: DrawResult(surface); break;
             }

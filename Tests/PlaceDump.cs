@@ -9,6 +9,16 @@ using Volleyball.Places;
 // Saves a place's shapes, so it can be looked at without Unity.
 static class PlaceDump
 {
+    /// <summary>Writes a place's sound as loose 32-bit numbers, to listen to or measure with other tools.</summary>
+    public static void SaveSound(string name, string path)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        float[] sound = Volleyball.Places.Ambience.Of(Enum.Parse<Place>(name));
+        Console.WriteLine($"{name}: made in {clock.ElapsedMilliseconds} ms");
+        using var data = new BinaryWriter(File.Create(path));
+        foreach (float f in sound) data.Write(f);
+    }
+
     public static void Save(string name, string folder)
     {
         Directory.CreateDirectory(folder);

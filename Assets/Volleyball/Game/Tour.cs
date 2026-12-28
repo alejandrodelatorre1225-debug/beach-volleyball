@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using UnityEngine;
 using Volleyball.Core;
+using Volleyball.Screens;
 
 namespace Volleyball.Game
 {
@@ -28,6 +29,8 @@ namespace Volleyball.Game
         IEnumerator Tour(string folder)
         {
             touring = true;
+            foreach (SoundKind kind in Enum.GetValues(typeof(SoundKind))) menu.Sound[kind] = SoundLevels.Usual;
+            FindFirstObjectByType<AudioListener>().gameObject.AddComponent<SoundRecorder>();
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             report.AppendLine($"{SystemInfo.graphicsDeviceName}, {Screen.width} x {Screen.height}");
@@ -37,6 +40,12 @@ namespace Volleyball.Game
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-places") >= 0)
             {
                 yield return Places(folder, report);
+                Application.Quit();
+                yield break;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-sound") >= 0)
+            {
+                yield return Listen(folder);
                 Application.Quit();
                 yield break;
             }
@@ -191,6 +200,47 @@ namespace Volleyball.Game
             }
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();
+        }
+
+        /// <summary>Records the menu, a match on every court and the pause menu, and notes when each part starts.</summary>
+        IEnumerator Listen(string folder)
+        {
+            var recorder = FindFirstObjectByType<SoundRecorder>();
+            var notes = new StringBuilder();
+            void Note(string what) => notes.AppendLine($"{recorder.Length:0.00} {what}");
+            Note("title");
+            yield return new WaitForSeconds(12);
+            menu.Move(6);
+            menu.Confirm(-1, "Tour");
+            screen.Show(menu);
+            yield return Picture(folder, "sound");
+            menu.OpenTitle();
+            foreach (Place kind in Enum.GetValues(typeof(Place)))
+            {
+                StartMatch(new MatchSetup { Picks = new[] { 1, 0, 2, 4 }, Points = 21, Place = kind });
+                for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+                Note("match " + kind);
+                Phase before = match.Phase;
+                float until = Time.time + 40;
+                while (Time.time < until)
+                {
+                    if (match.Phase != before) Note((before = match.Phase).ToString());
+                    yield return null;
+                }
+            }
+            Pause();
+            Note("paused");
+            yield return Picture(folder, "pause");
+            pause.OpenSound();
+            screen.Show(pause);
+            yield return new WaitForSeconds(5);
+            yield return Picture(folder, "pause-sound");
+            pause.Side(-7);
+            Note("music off");
+            yield return new WaitForSeconds(4);
+            Note("end");
+            recorder.Save(Path.Combine(folder, "sound.wav"));
+            File.WriteAllText(Path.Combine(folder, "sound.txt"), notes.ToString());
         }
 
         /// <summary>A player the tour is telling to dive, or -1.</summary>

@@ -3,17 +3,26 @@ using System.Collections.Generic;
 
 namespace Volleyball.Screens
 {
-    public enum PauseChoice { None, Resume, Restart, SwitchMode, Camera, Window, Leave }
+    public enum PauseChoice { None, Resume, Restart, SwitchMode, Camera, Sound, Window, Leave }
 
     /// <summary>The pause menu: what's on it, how to move around it, and how it's laid out.</summary>
     public class PauseScreen : IScreen
     {
         const float MenuX = 130, MenuWidth = 430, ItemTop = 360;
 
-        readonly ButtonColumn buttons = new ButtonColumn(MenuX, ItemTop, MenuWidth, 80, 12);
+        readonly ButtonColumn buttons = new ButtonColumn(MenuX, ItemTop, MenuWidth, 70, 10);
+        readonly SoundPanel sound;
         PauseChoice[] items;
 
-        public PauseScreen() => Open(Device.Keyboard);
+        /// <param name="levels">The same levels the title's sound page changes.</param>
+        public PauseScreen(SoundLevels levels = null)
+        {
+            sound = new SoundPanel(levels ?? new SoundLevels(), MenuX, ItemTop, MenuWidth);
+            Open(Device.Keyboard);
+        }
+
+        /// <summary>True while the sliders are up in place of the list.</summary>
+        public bool SoundOpen { get; private set; }
 
         public Device Device { get; private set; }
         public bool OnePlayer, FullScreen, SideCamera;
@@ -23,20 +32,41 @@ namespace Volleyball.Screens
         public void Open(Device device, bool canSwitch = true)
         {
             items = canSwitch
-                ? new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.SwitchMode, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave }
-                : new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave };
+                ? new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.SwitchMode, PauseChoice.Sound, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave }
+                : new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.Sound, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave };
             buttons.Labels = Array.ConvertAll(items, Label);
             buttons.Selected = 0;
+            SoundOpen = false;
             Device = device;
         }
 
         public int Selected => buttons.Selected;
-        public void MoveSelection(int step) => buttons.Move(step);
-        public void ChangeDevice(int step) => Device = ControlsPanel.Next(Device, step);
+        public void Move(int step)
+        {
+            if (SoundOpen) sound.Move(step);
+            else buttons.Move(step);
+        }
+
+        /// <summary>Changes the slider, or which controller the list of controls is for.</summary>
+        public void Side(int step)
+        {
+            if (SoundOpen) sound.Side(step);
+            else Device = ControlsPanel.Next(Device, step);
+        }
+
+        public void OpenSound()
+        {
+            SoundOpen = true;
+            sound.Open();
+        }
+
+        public void CloseSound() => SoundOpen = false;
+        public void ConfirmSound(bool mouse) => sound.Confirm(mouse);
+
         public PauseChoice Choose() => items[buttons.Selected];
 
         /// <summary>Selects whatever the mouse is over. Returns true if that's a menu item.</summary>
-        public bool Point(float x, float y) => buttons.Point(x, y);
+        public bool Point(float x, float y) => SoundOpen ? sound.Point(x, y) : buttons.Point(x, y);
 
         public Device? TabAt(float x, float y) => ControlsPanel.TabAt(x, y);
         public void Show(Device device) => Device = device;
@@ -45,10 +75,19 @@ namespace Volleyball.Screens
         {
             Look.Cover(surface, Look.Backdrop);
             Look.Title(surface, "Paused", Score, MenuX, 166);
-            buttons.Labels = Array.ConvertAll(items, Label);
-            buttons.Draw(surface);
-            string help = $"{Look.ConfirmName(Device)} to choose, {Look.BackName(Device)} to resume";
-            surface.Text(help, MenuX, buttons.Bottom + 10, MenuWidth, 34, 24, false, Align.Left, Look.Soft);
+            string help;
+            if (SoundOpen)
+            {
+                sound.Draw(surface);
+                help = $"Left and right to change, {Look.BackName(Device)} to go back";
+            }
+            else
+            {
+                buttons.Labels = Array.ConvertAll(items, Label);
+                buttons.Draw(surface);
+                help = $"{Look.ConfirmName(Device)} to choose, {Look.BackName(Device)} to resume";
+            }
+            surface.Text(help, MenuX, (SoundOpen ? sound.Bottom : buttons.Bottom) + 10, MenuWidth, 34, 24, false, Align.Left, Look.Soft);
             ControlsPanel.Draw(surface, Device);
         }
 
@@ -60,6 +99,7 @@ namespace Volleyball.Screens
                 case PauseChoice.Restart: return "Restart match";
                 case PauseChoice.Camera: return SideCamera ? "Camera: from the side" : "Camera: from behind";
                 case PauseChoice.Window: return Look.WindowLabel(FullScreen);
+                case PauseChoice.Sound: return "Sound";
                 case PauseChoice.Leave: return "Leave match";
                 default: return OnePlayer ? "Playing: one player" : "Playing: both players";
             }

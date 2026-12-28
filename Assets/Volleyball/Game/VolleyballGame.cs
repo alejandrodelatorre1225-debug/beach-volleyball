@@ -33,7 +33,7 @@ namespace Volleyball.Game
         readonly List<Person> people = new List<Person>();
         readonly List<ComputerPlayer> computers = new List<ComputerPlayer>();
         readonly GameMenu menu = new GameMenu();
-        readonly PauseScreen pause = new PauseScreen();
+        PauseScreen pause;
         readonly PadState[] pads = new PadState[2];
         State state = State.Menu;
         MatchSetup setup;
@@ -76,7 +76,11 @@ namespace Volleyball.Game
             // One picture for each time the screen refreshes. Anything else makes movement stutter.
             QualitySettings.vSyncCount = 1;
             BuildCamera();
-            sounds = new Sounds(gameObject);
+            pause = new PauseScreen(menu.Sound);
+            foreach (SoundKind kind in Enum.GetValues(typeof(SoundKind)))
+                menu.Sound[kind] = PlayerPrefs.GetInt("Sound." + kind, SoundLevels.Usual);
+            menu.Sound.Changed += kind => { if (!touring) PlayerPrefs.SetInt("Sound." + kind, menu.Sound[kind]); };
+            sounds = new Sounds(gameObject, menu.Sound);
             court = new CourtView(transform);
             sand = new SandKicks(transform);
             place = new PlaceView(transform);
@@ -415,14 +419,20 @@ namespace Volleyball.Game
 
         void UpdatePause(MenuInput press)
         {
+            if ((press.Back || press.Pause) && pause.SoundOpen)
+            {
+                pause.CloseSound();
+                screen.Show(pause);
+                return;
+            }
             if (press.Pause || press.Back)
             {
                 Resume();
                 return;
             }
             bool changed = press.Vertical != 0 || press.Horizontal != 0;
-            if (press.Vertical != 0) pause.MoveSelection(press.Vertical);
-            if (press.Horizontal != 0) pause.ChangeDevice(press.Horizontal);
+            if (press.Vertical != 0) pause.Move(press.Vertical);
+            if (press.Horizontal != 0) pause.Side(press.Horizontal);
 
             bool confirm = press.Confirm;
             if (press.MouseMoved || press.Click)
@@ -443,7 +453,12 @@ namespace Volleyball.Game
                 }
             }
 
-            if (confirm)
+            if (confirm && pause.SoundOpen)
+            {
+                pause.ConfirmSound(press.Click);
+                changed = true;
+            }
+            else if (confirm)
             {
                 switch (pause.Choose())
                 {
@@ -459,6 +474,10 @@ namespace Volleyball.Game
                         return;
                     case PauseChoice.Camera:
                         SwitchCamera();
+                        changed = true;
+                        break;
+                    case PauseChoice.Sound:
+                        pause.OpenSound();
                         changed = true;
                         break;
                     case PauseChoice.Window:
@@ -479,6 +498,8 @@ namespace Volleyball.Game
         {
             float step = state == State.Paused ? 0 : Time.deltaTime;
             place.Update();
+            sounds.SetTime(state == State.Menu ? MusicTime.Menu : state == State.Paused ? MusicTime.Paused
+                : match.Phase == Phase.Rally ? MusicTime.Rally : MusicTime.BetweenPoints);
             sounds.Update();
             UpdateShownPlayer();
             bool showing = shownView != null;

@@ -32,11 +32,13 @@ static class ScreenTests
     public static void Run(Action<bool, string> check)
     {
         bool overlap = false, outside = false;
+        foreach (bool sound in new[] { false, true })
         foreach (Device device in Enum.GetValues(typeof(Device)))
         {
             var recorder = new Recorder();
             var screen = new PauseScreen { Score = "You 10, CPU 12" };
             screen.Open(device);
+            if (sound) screen.OpenSound();
             screen.Draw(recorder);
             var t = recorder.Texts;
             foreach (var a in t)
@@ -48,22 +50,32 @@ static class ScreenTests
         }
         check(!overlap && !outside, "pause screen text fits, for every controller");
         var menu = new PauseScreen();
-        menu.MoveSelection(-1);
+        menu.Move(-1);
         bool wraps = menu.Choose() == PauseChoice.Leave;
-        check(wraps && menu.Point(300, 440) && menu.Choose() == PauseChoice.Resume, "menu selection wraps around and follows the mouse");
+        check(wraps && menu.Point(300, 400) && menu.Choose() == PauseChoice.Resume, "menu selection wraps around and follows the mouse");
         menu.FullScreen = false;
         var shown = new Recorder(); menu.Draw(shown);
+        var levels = new SoundLevels();
+        menu = new PauseScreen(levels);
+        menu.OpenSound();
+        menu.Side(-3); menu.Move(1); menu.Side(5); menu.Move(1); menu.ConfirmSound(false);
+        bool slid = levels[SoundKind.Music] == 4 && levels[SoundKind.Background] == 10 && levels[SoundKind.Game] == 8;
+        bool clicked = menu.Point(156, 400);
+        menu.ConfirmSound(true);
+        check(slid && clicked && levels[SoundKind.Music] == 0 && levels.Loudness(SoundKind.Music) == 0 && Math.Abs(new SoundLevels().Loudness(SoundKind.Game) - 1) < 1e-6f,
+            "the sound sliders move with buttons and the mouse, down to off");
         check(shown.Texts.Any(t => t.text == "Full screen: off"), "the pause screen offers full screen or a window");
     }
 
     public static string Page(Recorder recorder) =>
         "<html><style>body{margin:0;width:1920px;height:1080px;overflow:hidden;background:url(a.png) center/cover;font-family:Arial,'Liberation Sans'}div{position:absolute;white-space:nowrap}</style>" + string.Join("\n", recorder.Html) + "</html>";
 
-    public static void Save(string path, Device device)
+    public static void Save(string path, Device device, bool sound = false)
     {
         var recorder = new Recorder();
         var screen = new PauseScreen { Score = "You 3, CPU 2" };
         screen.Open(device);
+        if (sound) screen.OpenSound();
         screen.Draw(recorder);
         File.WriteAllText(path, Page(recorder));
     }

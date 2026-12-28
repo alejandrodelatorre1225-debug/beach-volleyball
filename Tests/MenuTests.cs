@@ -222,6 +222,7 @@ static class MenuTests
         Roster.Custom.Clear();
         Roster.Refresh();
         yield return ("phone", new GameMenu().Tap(m => { m.Move(4); m.Confirm(0, ""); m.PhoneAddress = "http://192.168.1.23:8080/?k=ab3de5gh"; m.PhonesConnected = 1; }));
+        yield return ("sound", new GameMenu().Tap(m => { m.Move(6); m.Confirm(0, ""); m.Side(3); }));
         yield return ("controls", new GameMenu().Tap(m => { m.Move(5); m.Confirm(0, ""); m.Side(-1); }));
         var match = new Match(new MatchSetup().Stats(), 5, 11);
         var stats = new MatchStats(match);

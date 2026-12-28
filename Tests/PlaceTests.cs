@@ -40,8 +40,17 @@ static class PlaceTests
             check(flat, $"{name}: the ground is flat and clear everywhere players can run" + messy);
             check(open, $"{name}: nothing blocks either camera" + blocked);
             float[] sound = Ambience.Of(kind);
-            float loudest = sound.Max(Math.Abs), jump = Math.Abs(sound[0] - sound[^1]), usual = sound.Zip(sound.Skip(1)).Max(p => Math.Abs(p.First - p.Second));
-            check(loudest > 0.5f && loudest <= 1 && jump <= usual, $"{name}: its sound repeats without a click");
+            const int ears = Ambience.Ears;
+            float loudest = sound.Max(Math.Abs), jump = Math.Abs(sound[0] - sound[^ears]), usual = sound.Zip(sound.Skip(ears)).Max(p => Math.Abs(p.First - p.Second));
+            check(loudest > 0.1f && loudest < 1 && jump <= usual, $"{name}: its sound repeats without a click");
+            // Static jumps a lot from one moment to the next. Far-off water and wind hardly do. A quarter of the seconds have no birds in them.
+            double Rough(int second)
+            {
+                var part = sound.Skip(second * Ambience.Rate * ears).Take(Ambience.Rate * ears).ToArray();
+                return Math.Sqrt(part.Zip(part.Skip(ears)).Sum(p => Math.Pow(p.First - p.Second, 2)) / part.Sum(x => x * x));
+            }
+            double rough = Enumerable.Range(0, Ambience.Seconds).Select(Rough).OrderBy(r => r).ElementAt(Ambience.Seconds / 4);
+            check(rough < 0.25, $"{name}: the water and wind are soft, not static ({rough:0.00}, and static is 1.41)");
             check(triangles < 420000 && place.Pieces.Count < 170, $"{name}: light enough to run fast ({triangles / 1000} thousand triangles in {place.Pieces.Count} pieces)");
         }
     }
