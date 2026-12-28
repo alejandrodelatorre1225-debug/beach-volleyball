@@ -1013,6 +1013,7 @@ namespace Volleyball.Core
         {
             Touches[p.Team]++;
             Touches[1 - p.Team] = 0;
+            crossedOutside = false;     // it was still played, so the rally goes on
             LastToucher = p;
             LastTouch = touch;
             LastTouchTeam = p.Team;

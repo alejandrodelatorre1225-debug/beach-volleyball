@@ -271,6 +271,23 @@ static class MoveTests
     public static void Run(Action<bool, string> check)
     {
         ServeKinds(check);
+        // A ball that comes over outside the antenna and is dug anyway doesn't spoil the rest of the rally.
+        var wide = NewMatch(11);
+        wide.SetUpRally(new Vector3(4.6f, 3, -0.3f), new Vector3(-1, 1, 4), 0, 3, wide.Players[0]);
+        var press = new PlayerInput[4];
+        while (wide.Ball.Position.Z < 0.2f) wide.Step(press);
+        Vector3 down = wide.Ball.At(wide.Ball.TimeToFallTo(0.9f));
+        wide.Players[2].Position = new Vector3(down.X, 0, down.Z + 0.3f);
+        for (int i = 0; i < 400 && wide.LastTouchTeam == 0 && wide.Phase == Phase.Rally; i++)
+        {
+            press[2].PassPressed = wide.TimeToPass(wide.Players[2]) < 0.02f;
+            wide.Step(press);
+        }
+        bool dug = wide.Phase == Phase.Rally;
+        wide.SetUpRally(new Vector3(0, 3, 1), new Vector3(0, 0, -7), 1, 3, wide.Players[2]);
+        press = new PlayerInput[4];
+        while (wide.Phase == Phase.Rally) wide.Step(press);
+        check(dug && wide.PointWinner == 1 && wide.PointReason == PointReason.LandedIn, "a ball dug from outside the antenna keeps the rally fair");
         Blockers(check);
         foreach (CameraAngle angle in Enum.GetValues<CameraAngle>())
         {
