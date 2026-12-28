@@ -121,5 +121,9 @@ if __name__ == '__main__':
         icon = Image.new('RGBA', (256, 256), (255, 255, 255, 0))
         icon.putalpha(mask)
         icon.save(folder / f'{draw.__name__}.png')
+    # Goes from solid to clear, for the dark side of a page.
+    fade = Image.new('RGBA', (256, 4), (255, 255, 255, 0))
+    fade.putalpha(Image.frombytes('L', (256, 4), bytes(round(255 * (1 - t * t * (3 - 2 * t))) for t in (x / 255 for x in range(256))) * 4))
+    fade.save(folder / 'fade.png')
     for name, source in zip(('play', 'career'), sys.argv[2:]):
         photo(source, folder / f'{name}.png')

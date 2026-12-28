@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 
 namespace Volleyball.Places
 {
@@ -227,18 +228,24 @@ namespace Volleyball.Places
 
         /// <summary>
         /// Land, from a rule for its height. Points can be packed closer together near the middle. Squares where keep says no are left out.
+        /// The rules are asked about several spots at once, so they can't use a Random.
         /// </summary>
         public static MeshData Land(Func<float, float, float> height, Vector2 from, Vector2 to, int columns, int rows, float metres, Func<float, float, Vector3> tint = null, Func<float, float, bool> keep = null, float lift = 0)
         {
             var mesh = new MeshData();
-            for (int r = 0; r <= rows; r++)
-            for (int c = 0; c <= columns; c++)
+            // The rows are worked out at the same time, because the rules can take a while.
+            var points = new (Vector3 at, Vector3 normal, Vector3 tint)[(rows + 1) * (columns + 1)];
+            Parallel.For(0, rows + 1, r =>
             {
-                float x = Mix(from.X, to.X, c / (float)columns), z = Mix(from.Y, to.Y, r / (float)rows);
-                float e = Math.Max(0.3f, (to.X - from.X) / columns * 0.5f);
-                var normal = new Vector3(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e));
-                mesh.Add(new Vector3(x, height(x, z) + lift, z), Vector3.Normalize(normal), new Vector2(x, z) / metres, tint == null ? Vector3.One : tint(x, z));
-            }
+                for (int c = 0; c <= columns; c++)
+                {
+                    float x = Mix(from.X, to.X, c / (float)columns), z = Mix(from.Y, to.Y, r / (float)rows);
+                    float e = Math.Max(0.3f, (to.X - from.X) / columns * 0.5f);
+                    var normal = new Vector3(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e));
+                    points[r * (columns + 1) + c] = (new Vector3(x, height(x, z) + lift, z), Vector3.Normalize(normal), tint == null ? Vector3.One : tint(x, z));
+                }
+            });
+            foreach ((Vector3 at, Vector3 normal, Vector3 color) in points) mesh.Add(at, normal, new Vector2(at.X, at.Z) / metres, color);
             for (int r = 0; r < rows; r++)
             for (int c = 0; c < columns; c++)
             {

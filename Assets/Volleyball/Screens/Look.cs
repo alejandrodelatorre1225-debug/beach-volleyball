@@ -44,14 +44,8 @@ namespace Volleyball.Screens
         /// <summary>Darkens the left of the screen for text, and fades out so the match behind stays in view.</summary>
         public static void Side(ISurface surface, float width, float strength = 0.78f)
         {
-            const int strips = 20;
-            const float wide = 24;
             surface.Box(-2000, -2000, 2000 + width, 5080, 0, new Tint(0x07182B, strength));
-            for (int i = 0; i < strips; i++)
-            {
-                float t = (i + 0.5f) / strips;
-                surface.Box(width + i * wide, -2000, wide, 5080, 0, new Tint(0x07182B, strength * (1 - t * t * (3 - 2 * t))));
-            }
+            surface.Picture("fade", width, -2000, 480, 5080, new Tint(0x07182B, strength));
         }
 
         public static void Title(ISurface surface, string title, string below, float x, float y)

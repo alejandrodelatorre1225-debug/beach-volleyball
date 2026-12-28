@@ -17,7 +17,7 @@ namespace Volleyball.Core
             bool cap = p.Head == HeadStyle.Cap || p.Head == HeadStyle.BackwardsCap || p.Head > HeadStyle.PartyHat;
             HairStyle hair = p.Hair;
             // Big hair is flattened to a shorter style under a cap.
-            if (cap && hair == HairStyle.Afro) hair = HairStyle.Curly;
+            if ((cap || p.Head == HeadStyle.PartyHat) && hair == HairStyle.Afro) hair = HairStyle.Curly;
             if ((cap || p.Head == HeadStyle.PartyHat) && hair == HairStyle.Mohawk) hair = HairStyle.Buzz;
             if (hair > HairStyle.Buzz) files.Add($"{sex}-{(cap ? "under" : "hair")}-{hair.ToString().ToLowerInvariant()}");
             if (p.Head >= HeadStyle.PartyHat) files.Add($"{sex}-hat-{Hat(p.Head)}");
@@ -38,6 +38,8 @@ namespace Volleyball.Core
         public static void Hat(CustomPlayer p, byte[] from, byte[] to)
         {
             Vector3 accent = Palette.Cloth[p.Accent].color;
+            // The stripes in between are white, so a white accent would hide them.
+            if (Math.Min(accent.X, Math.Min(accent.Y, accent.Z)) > 0.7f) accent = new Vector3(0.90f, 0.20f, 0.34f);
             for (int i = 0; i < from.Length; i += 4)
             {
                 var c = new Vector3(from[i], from[i + 1], from[i + 2]) / 255f;

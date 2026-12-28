@@ -113,11 +113,11 @@ def propeller(head, face):
 
 
 def chef(head, face):
-    band, tris = head.wall([(0.002, 0.006), (0.010, -0.004), (0.013, 0.004), (0.014, 0.030), (0.015, 0.062)])
+    band, tris = head.wall([(0.010, 0.006), (0.021, -0.004), (0.024, 0.004), (0.023, 0.030), (0.021, 0.062)])
     band_ = (band, outwards(band, tris, [0, head.low, head.middle]), plain((0.96, 0.96, 0.95)))
     sides, rows = 96, []
     t = np.arange(sides) / sides * 2 * np.pi
-    start = head.ring(t, 0.013)
+    start = head.ring(t, 0.017)
     level = start[:, 1] + 0.058
     crown = head.top + 0.100
     for k in np.linspace(0, 1, 22):

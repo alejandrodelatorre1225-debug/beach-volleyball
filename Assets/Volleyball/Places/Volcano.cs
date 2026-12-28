@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 using static Volleyball.Places.Shapes;
 
 namespace Volleyball.Places
@@ -61,13 +62,15 @@ namespace Volleyball.Places
         static float Outside(float x, float z)
         {
             float round = MathF.Pow(MathF.Pow(Math.Abs(x) / 14.5f, 3.2f) + MathF.Pow(Math.Abs(z) / 18.5f, 3.2f), 1 / 3.2f);
-            return (round - 1) * 15 + (Noise.Layered(x * 0.22f + 5, z * 0.22f, 4, 41) - 0.5f) * 5;
+            float far = (round - 1) * 15;
+            // The ragged part only matters close to the shore, and it takes a while.
+            return far < -4.5f || far > 6 ? far : far + (Noise.Layered(x * 0.22f + 5, z * 0.22f, 4, 41) - 0.5f) * 5;
         }
 
         static float Height(float x, float z)
         {
             float outside = Outside(x, z), clear = Step(0, 2.5f, Math.Max(Math.Abs(x) - 9f, Math.Abs(z) - 12.6f));
-            float lumps = (Noise.Layered(x * 0.5f, z * 0.5f, 4, 12) - 0.42f) * 0.8f * clear;
+            float lumps = clear > 0 && outside < 2.2f ? (Noise.Layered(x * 0.5f, z * 0.5f, 4, 12) - 0.42f) * 0.8f * clear : 0;
             return Mix(lumps, LavaLevel - 1.4f, Step(-0.5f, 2.2f, outside));
         }
 
@@ -89,8 +92,9 @@ namespace Volleyball.Places
             // Glowing cracks run through the bare rock.
             float Crack(Vector3 p)
             {
-                float line = Math.Abs(Noise.Layered(p.X * 0.16f + 3, p.Z * 0.16f + 8, 3, 91) - 0.5f);
-                return Math.Min(0.016f - line, Math.Min((Bare(p.X, p.Z) - 0.5f) * 0.03f, (1.6f - Outside(p.X, p.Z)) * 0.03f));
+                float shore = Math.Min((Bare(p.X, p.Z) - 0.5f) * 0.03f, (1.6f - Outside(p.X, p.Z)) * 0.03f);
+                if (shore < -0.1f) return shore;
+                return Math.Min(0.016f - Math.Abs(Noise.Layered(p.X * 0.16f + 3, p.Z * 0.16f + 8, 3, 91) - 0.5f), shore);
             }
             Add(place, "Cracks", Cracks, Trim(Land(Height, new Vector2(-22, -26), new Vector2(22, 26), 200, 230, 2.4f, null, null, 0.05f), Crack));
 
@@ -148,6 +152,12 @@ namespace Volleyball.Places
         static void Crater(Scenery place, Builder b)
         {
             const int around = 420, tall = 74, parts = 6;
+            // Working out where the rock is takes the most time, so every point is worked out once and its neighbours give its slope.
+            var points = new Vector3[tall + 1, around];
+            Parallel.For(0, tall + 1, r =>
+            {
+                for (int c = 0; c < around; c++) points[r, c] = OnWall(c * 2 * MathF.PI / around, -3 + 55 * MathF.Pow(r / (float)tall, 1.15f));
+            });
             for (int part = 0; part < parts; part++)
             {
                 var wall = new MeshData();
@@ -155,14 +165,15 @@ namespace Volleyball.Places
                 for (int r = 0; r <= tall; r++)
                 for (int c = 0; c <= columns; c++)
                 {
-                    float angle = (part * columns + c) * 2 * MathF.PI / around, y = -3 + 55 * MathF.Pow(r / (float)tall, 1.15f);
-                    const float e = 0.3f;
-                    Vector3 side = OnWall(angle + e / Rim, y) - OnWall(angle - e / Rim, y), up = OnWall(angle, y + e) - OnWall(angle, y - e);
-                    Vector3 normal = Vector3.Normalize(Vector3.Cross(side, up)), point = OnWall(angle, y);
+                    int at = (part * columns + c) % around;
+                    float angle = (part * columns + c) * 2 * MathF.PI / around;
+                    Vector3 point = points[r, at];
+                    Vector3 side = points[r, (at + 1) % around] - points[r, (at + around - 1) % around], up = points[Math.Min(r + 1, tall), at] - points[Math.Max(r - 1, 0), at];
+                    Vector3 normal = Vector3.Normalize(Vector3.Cross(side, up));
                     if (normal.X * point.X + normal.Z * (point.Z - Middle) > 0) normal = -normal;
                     // Hollows get less light than ledges.
-                    float deep = Step(Rim - 3, Rim + 7, Radius(angle, y) - y * 0.13f);
-                    wall.Add(point, normal, new Vector2(angle * Rim, y) / 6.5f, Warm(1.15f - 0.6f * deep, Lit(angle, y)));
+                    float radius = new Vector2(point.X, point.Z - Middle).Length(), deep = Step(Rim - 3, Rim + 7, radius - point.Y * 0.13f);
+                    wall.Add(point, normal, new Vector2(angle * Rim, point.Y) / 6.5f, Warm(1.15f - 0.6f * deep, Lit(angle, point.Y)));
                 }
                 wall.Sheet(0, columns + 1, tall + 1);
                 Add(place, "Crater", Wall, wall);
@@ -191,13 +202,20 @@ namespace Volleyball.Places
             {
                 float t = r / (float)rows, y = Mix(top, LavaLevel - 0.2f, t), s = c / (float)columns * 2 - 1;
                 float ragged = 0.72f + 0.55f * Noise.Layered(angle * 9 + (s > 0 ? 7 : 0), y * 0.23f, 3, 51);
-                float half = wide / 2 * ragged * Mix(0.55f, 1.15f, MathF.Pow(t, 0.7f)) * MathF.Sqrt(Math.Min(1, t * 9 + 0.03f));
+                float half = wide / 2 * ragged * Mix(0.55f, 1.15f, MathF.Pow(t, 0.7f)) * MathF.Sqrt(Math.Min(1, t * 9 + 0.2f));
                 float at = angle - s * half / Rim;
                 // It spreads and leans out near the bottom, and bulges in the middle.
                 Vector3 p = OnWall(at, y, 0.25f + 0.55f * (1 - s * s) + 1.6f * MathF.Pow(t, 7));
                 mesh.Add(p, Vector3.Normalize(inward + new Vector3(0, 0.3f, 0)), new Vector2(0.04f + 0.92f * (s + 1) / 2, y / 14 + angle), Gray(1.05f - 0.2f * s * s));
             }
             mesh.Sheet(first, columns + 1, rows + 1);
+            // It comes out from under a ledge.
+            for (int i = -1; i <= 1; i++)
+            {
+                float over = angle + i * wide * 0.26f / Rim;
+                Vector3 lip = OnWall(over, top + 0.5f, 0.2f);
+                Ball(b.At(Wall, lip, false), lip, new Vector3(wide * 0.3f, 0.9f + 0.12f * wide, 1.7f), 9, 4.5f, Warm(0.7f, 0.25f), 0.42f, i + 200 + (int)(angle * 9), -angle);
+            }
             // The air glows where it lands.
             Vector3 side = new Vector3(MathF.Sin(angle), 0, -MathF.Cos(angle)), foot = OnWall(angle, 0, 3.5f);
             for (int i = 0; i < 3; i++)
