@@ -35,9 +35,15 @@ namespace Volleyball.Game
             yield return Measure("Title, with a match behind it", report);
             yield return Picture(folder, "title");
 
-            // The builder, page by page, with players made up for the pictures. Nothing is saved during a tour.
-            Roster.Custom.Clear();
+            // The builder, page by page, with players made up for the pictures. Nothing stays saved after a tour.
             CustomPlayer[] made = TourPlayers();
+            BuiltPlayers.Save(made[0]);
+            BuiltPlayers.LoadAll();
+            bool kept = Roster.Find(made[0].Id)?.Custom.Save() == made[0].Save();
+            BuiltPlayers.Delete(made[0]);
+            BuiltPlayers.LoadAll();
+            report.AppendLine($"Saving a built player works: {kept}. Removing them works: {Roster.Find(made[0].Id) == null}");
+            Roster.Custom.Clear();
             Roster.Custom.AddRange(made);
             Roster.Refresh();
             menu.ListPlayers();
@@ -53,11 +59,17 @@ namespace Volleyball.Game
                     menu.Side(1);
                 }
                 menu.Move(2);
-                float before = Time.realtimeSinceStartup;
                 made[i].Skin = (made[i].Skin + 1) % Palette.Skin.Length;
+                string old = shown;
+                float before = Time.realtimeSinceStartup, slowest = 0;
+                do
+                {
+                    yield return null;
+                    slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                } while (shown == old && Time.realtimeSinceStartup - before < 5);
                 yield return null;
-                yield return null;
-                report.AppendLine($"Redrawing a built player: {(Time.realtimeSinceStartup - before) * 1000:0} ms for two frames");
+                slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                report.AppendLine($"Redrawing a built player: {(Time.realtimeSinceStartup - before) * 1000:0} ms, slowest frame {slowest * 1000:0} ms");
                 menu.Back();
             }
             screen.Show(menu);

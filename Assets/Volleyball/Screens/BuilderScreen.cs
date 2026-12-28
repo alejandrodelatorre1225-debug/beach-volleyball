@@ -47,15 +47,13 @@ namespace Volleyball.Screens
         /// <summary>Called when the person is finished, or deletes the player.</summary>
         public event Action Done, Deleted;
 
-        int tab, row, type = 4, pointedTab = -1, pointedStep = 1;
+        int tab, row, pointedTab = -1, pointedStep = 1;
         bool sureToDelete;
         List<Row> rows;
 
         public void Open(CustomPlayer player)
         {
             Player = player;
-            type = Array.FindIndex(CustomPlayer.Types, t => t.name == player.TypeName);
-            if (type < 0) type = CustomPlayer.Types.Length - 1;
             tab = row = 0;
             Typing = false;
             Fill();
@@ -91,11 +89,7 @@ namespace Volleyball.Screens
             switch (tab)
             {
                 case 0:
-                    Add("Start from", () => CustomPlayer.Types[type].name, s =>
-                    {
-                        type = Next(type, s, CustomPlayer.Types.Length);
-                        p.Become(type);
-                    });
+                    Add("Start from", () => CustomPlayer.Types[p.Kind].name, s => p.Become(Next(p.Kind, s, CustomPlayer.Types.Length)));
                     foreach (Rating rating in Enum.GetValues(typeof(Rating)))
                     {
                         Rating r = rating;
@@ -267,7 +261,7 @@ namespace Volleyball.Screens
 
         public void Draw(ISurface surface)
         {
-            surface.Box(-2000, -2000, 2000 + X + Width + 40, 5080, 0, new Tint(0x07182B, 0.72f));
+            surface.Box(-2000, -2000, 2000 + X + Width + 40, 5080, 0, new Tint(0x07182B, 0.84f));
             surface.Box(X, 70, 64, 8, 4, Look.Sun);
             surface.Text("Build a player", X, 82, 600, 56, 40, true, Align.Left, Look.White);
 

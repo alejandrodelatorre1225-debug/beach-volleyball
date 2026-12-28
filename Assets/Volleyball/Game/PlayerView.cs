@@ -7,7 +7,7 @@ using Bone = Volleyball.Core.Bone;
 namespace Volleyball.Game
 {
     /// <summary>Draws one player: their 3D model in team colours, moved by the skeleton.</summary>
-    public class PlayerView
+    class PlayerView
     {
         readonly Player player;
         readonly Skeleton skeleton;
@@ -21,8 +21,8 @@ namespace Volleyball.Game
         /// <summary>Degrees to turn the whole player, to show every side.</summary>
         public float Turn;
 
-        /// <param name="built">Set for a player that someone built.</param>
-        public PlayerView(Player player, Transform parent, Color team, CustomPlayer built = null)
+        /// <param name="built">From BuiltPlayers.Prepare, for a player that someone built.</param>
+        public PlayerView(Player player, Transform parent, Color team, List<BuiltPlayers.Part> built = null)
         {
             this.player = player;
             body = new GameObject(player.Stats.Name);
@@ -33,9 +33,12 @@ namespace Volleyball.Game
             List<(Mesh, Material)> parts;
             if (built != null)
             {
-                parts = BuiltPlayers.Make(built, team, out rest);
-                foreach ((Mesh mesh, Material material) in parts)
+                rest = built[0].Model.Rest;
+                parts = new List<(Mesh, Material)>();
+                foreach (BuiltPlayers.Part part in built)
                 {
+                    (Mesh mesh, Material material) = BuiltPlayers.Finish(part);
+                    parts.Add((mesh, material));
                     own.Add(mesh);
                     own.Add(material.mainTexture);
                     own.Add(material);

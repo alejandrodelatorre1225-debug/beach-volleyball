@@ -319,6 +319,29 @@ def head_piece(body, field):
     return scalp.clip(field(scalp.base))
 
 
+def around_head(body, line, half):
+    """Fits a smooth ring to the head at a height. Returns the points at some angles, a distance out from the skin, and the middle's z."""
+    near = (body.base[:, 1] > 7.2) & (np.abs(body.base[:, 1] - line(body.base)) < half)
+    ring = body.p[near]
+    middle = body.p[body.base[:, 1] > 6.9][:, 2].mean()
+    turn = np.arctan2(ring[:, 0], ring[:, 2] - middle)
+    waves = lambda t, most: np.stack([f(k * t) for k in range(5) for f in ((np.cos, np.sin) if k else (np.cos,))][:most], 1)
+    fit = lambda values, most: np.linalg.lstsq(waves(turn, most), values, rcond=None)[0]
+    wide, tall = fit(np.hypot(ring[:, 0], ring[:, 2] - middle), 9), fit(ring[:, 1], 3)
+
+    def at(t, out=0.0):
+        far = waves(t, 9) @ wide + out
+        return np.stack([np.sin(t) * far, waves(t, 3) @ tall, middle + np.cos(t) * far], 1)
+    return at, middle
+
+
+def outwards(points, tris, middle):
+    """Turns every triangle so that it faces away from a point."""
+    q = points[np.array(tris)]
+    n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+    return [t[::-1] for t in tris] if (n * (q.mean(1) - middle)).sum() < 0 else list(tris)
+
+
 def make_hair(body, look, scale):
     """Returns (kind, piece) pairs. Lengths are metres before the body is scaled to its real height."""
     style, pieces = look['hair'], []
@@ -328,21 +351,26 @@ def make_hair(body, look, scale):
     top, back = head[:, 1].max(), head[:, 2].min()
     if style != 'buzz':
         cap = head_piece(body, lambda b: np.minimum(hairline(b), cap_line(b) - b[:, 1] + 0.05) if look.get('cap') else hairline(b))
+        if style == 'mohawk':
+            # Only a strip down the middle. The sides are shaved.
+            cap = cap.clip(0.40 - np.abs(cap.base[:, 0]))
         if style in ('curly', 'short', 'swept', 'afro', 'mohawk'):
             cap = cap.split()
         depth = np.clip(hairline(cap.base) / 0.55, 0, 1) ** 0.6
+        if style == 'mohawk':
+            depth = np.minimum(depth, np.clip((0.40 - np.abs(cap.base[:, 0])) / 0.22, 0, 1) ** 0.7)
         n = cap.normals()
         up = step(7.6, 8.3, cap.base[:, 1])
         front = step(0.3, 1.2, cap.base[:, 2]) * up
         thick = {'curly': 0.030 + 0.012 * up, 'short': 0.008 + 0.013 * up, 'swept': 0.007 + 0.020 * up + 0.014 * front,
                  'tied': 0.007 + 0.004 * up,
-                 'afro': 0.066 + 0.018 * up, 'mohawk': 0.004 + 0.050 * up * step(0.34, 0.16, np.abs(cap.base[:, 0]))}[style]
+                 'afro': 0.066 + 0.018 * up, 'mohawk': 0.016 + 0.034 * up}[style]
         bumps = {'curly': 0.011 * noise(cap.p, 55) + 0.006 * noise(cap.p, 110, 2),
                  'short': 0.0035 * noise(cap.p * [1, .5, .5], 130) + 0.003 * noise(cap.p, 45, 1),
                  'swept': 0.005 * noise(cap.p * [1, .25, .25], 120) + 0.004 * noise(cap.p, 35, 1),
                  'tied': 0.0012 * noise(cap.p * [1, .2, .2], 160),
                  'afro': 0.007 * noise(cap.p, 60) + 0.005 * noise(cap.p, 120, 2),
-                 'mohawk': 0.006 * noise(cap.p * [1, 1, .4], 110) * up}[style]
+                 'mohawk': 0.003 * noise(cap.p * [1, .5, 1], 150)}[style]
         cap.p = cap.p + n * ((thick + bumps) * depth * look.get('flat', 1) + 0.0015)[:, None]
         if style == 'swept':
             cap.p[:, 1] += 0.012 * front
@@ -368,48 +396,36 @@ def make_hair(body, look, scale):
         ring, tris = tube([root + [0, 0.006, 0.010], root + [0, 0.012, -0.006]], [0.021, 0.021], 12)
         pieces.append(('band', loose(ring, tris, 'Head', m)))
     if look.get('headband'):
-        def strip(b):
-            tilt = 7.80 + 0.10 * (b[:, 2] - 0.3)
-            return 0.15 - np.abs(b[:, 1] - tilt)
-        band = head_piece(body, strip)
-        band.smooth(6, 0.5)
-        out = {'short': .017, 'swept': .018, 'buzz': .005, 'tied': .010, 'curly': .030, 'afro': .068, 'mohawk': .010}[style] + look.get('band_gap', 0)
-        band.p = band.p + band.normals() * out
-        band.hem(0.012)
+        # It sits on the skin at the forehead, and on top of the hair everywhere else.
+        out = {'short': .021, 'swept': .022, 'buzz': .005, 'tied': .014, 'curly': .040, 'afro': .078, 'mohawk': .006}[style]
+        rim, middle = around_head(body, lambda b: 7.80 + 0.10 * (b[:, 2] - 0.3), 0.2)
+        t = np.arange(48) / 48 * 2 * np.pi
+        away = 0.005 + (out - 0.005) * step(0.45, 1.25, np.minimum(t, 2 * np.pi - t))
+        rows = [rim(t, away + deep) + [0, up, 0] for deep, up in
+                ((-0.005, -0.0125), (0.001, -0.0135), (0.0035, -0.010), (0.0045, 0), (0.0035, 0.010), (0.001, 0.0135), (-0.005, 0.0125))]
+        ring = np.concatenate(rows)
+        band = loose(ring, outwards(ring, grid(7, 48, True), [0, rows[3][:, 1].mean(), middle]), 'Head', m)
         pieces.append(('band', band))
     if look.get('cap'):
         # The rim follows the head, and the crown rises from it in a round curve.
-        near = (body.base[:, 1] > 7.2) & (np.abs(body.base[:, 1] - cap_line(body.base)) < 0.3)
-        ring, middle = body.p[near], head[:, 2].mean()
-        turn = np.arctan2(ring[:, 0], ring[:, 2] - middle)
-        waves = lambda t, most=9: np.stack([f(k * t) for k in range(5) for f in ((np.cos, np.sin) if k else (np.cos,))][:most], 1)
-        fit = lambda values, most: np.linalg.lstsq(waves(turn, most), values, rcond=None)[0]
-        wide, tall = fit(np.hypot(ring[:, 0], ring[:, 2] - middle), 9), fit(ring[:, 1], 3)
-
-        def rim(t, out=0.0):
-            r = waves(t) @ wide + look.get('cap_gap', 0.016) + out
-            return np.stack([np.sin(t) * r, waves(t, 3) @ tall, middle + np.cos(t) * r], 1)
-
+        gap = look.get('cap_gap', 0.016)
+        skin, middle = around_head(body, cap_line, 0.3)
+        rim = lambda t, out=0.0: skin(t, gap + out)
         t = np.arange(32) / 32 * 2 * np.pi
         low, inner = rim(t), rim(t, -0.012)
-        crown = top + look.get('cap_gap', 0.016) + 0.004
+        crown = top + gap + 0.004
         rows = [inner + [0, 0.004, 0]]
         for up in np.sin(np.linspace(0, 1, 10) * np.pi / 2):
             in_by = max(1 - up ** 2.2, 0) ** (1 / 2.1)
             rows.append(np.stack([low[:, 0] * in_by, low[:, 1] + (crown - low[:, 1]) * up, middle + (low[:, 2] - middle) * in_by], 1))
         dome = np.concatenate(rows)
-        tris = grid(11, 32, True)
-        # Point the triangles outwards.
-        q = dome[np.array(tris)]
-        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
-        if (n * (q.mean(1) - [0, low[:, 1].mean(), middle])).sum() < 0:
-            tris = [i[::-1] for i in tris]
+        tris = outwards(dome, grid(11, 32, True), [0, low[:, 1].mean(), middle])
         pieces.append(('cap', loose(dome, tris, 'Head', m)))
 
         face = -1 if look['cap'] == 'back' else 1
         a = np.linspace(-0.92, 0.92, 15)
         start = rim(a if face > 0 else np.pi - a, -0.004)
-        reach = 0.082 * np.cos(a / 0.92 * np.pi / 2 * 0.96) ** 0.55
+        reach = 0.082 * np.cos(a / 0.92 * np.pi / 2 * 0.995) ** 0.5
         rows = []
         for lift in (0.004, -0.001):
             for r in np.linspace(0, 1, 5):

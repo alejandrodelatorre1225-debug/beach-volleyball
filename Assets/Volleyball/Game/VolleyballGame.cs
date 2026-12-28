@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
@@ -42,6 +43,8 @@ namespace Volleyball.Game
         Player shownPlayer;
         string shown;           // which player stands on the court in the menus, and in which colours
         float shownFor;
+        Task<List<BuiltPlayers.Part>> preparing;
+        string preparingKey;
         Vector3 showFrom, showAt;
         Hud hud;
         ScreenView screen;
@@ -169,7 +172,11 @@ namespace Volleyball.Game
             owedTime = 0;
             if (views != null) foreach (PlayerView old in views) old.Remove();
             views = new PlayerView[4];
-            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2), setup.Card(i).Custom);
+            // All four are worked out at the same time.
+            var built = new Task<List<BuiltPlayers.Part>>[4];
+            for (int i = 0; i < 4; i++)
+                if (setup.Card(i).Custom != null) built[i] = BuiltPlayers.Prepare(setup.Card(i).Custom, TeamColor(i / 2));
+            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2), built[i]?.Result);
         }
 
         static Color TeamColor(int team) => team == 0 ? GameColors.Home : GameColors.Away;
@@ -482,15 +489,27 @@ namespace Volleyball.Game
             bool arriving = shown == null;
             if (key != shown)
             {
-                shownView?.Remove();
-                shownView = null;
-                shown = key;
-                if (want != null)
+                // While a built player is worked out, the one before stays, so holding a button down stays smooth.
+                if (want?.Custom != null && preparing == null)
                 {
-                    shownPlayer = new Player(0, 1, want.Stats) { Position = ShowSpot };
-                    shownView = new PlayerView(shownPlayer, transform, TeamColor(menu.ShownTeam), want.Custom);
+                    preparing = BuiltPlayers.Prepare(want.Custom, TeamColor(menu.ShownTeam));
+                    preparingKey = key;
                 }
+                bool finished = preparing != null && preparing.IsCompleted;
+                if (want?.Custom == null || finished && (preparingKey == key || building))
+                {
+                    shownView?.Remove();
+                    shownView = null;
+                    shown = want?.Custom == null ? key : preparingKey;
+                    if (want != null)
+                    {
+                        shownPlayer = new Player(0, 1, want.Stats) { Position = ShowSpot };
+                        shownView = new PlayerView(shownPlayer, transform, TeamColor(menu.ShownTeam), want.Custom == null ? null : preparing.Result);
+                    }
+                }
+                if (want?.Custom == null || finished) preparing = null;
             }
+            else preparing = null;
             if (shownView == null) return;
 
             // The builder moves in for the face, and turns the player to show the back of the hair and the shirt.
