@@ -157,19 +157,21 @@ static class MoveTests
     }
 
     /// <summary>How each serve does: points won by the server's team, aces, and misses.</summary>
-    static (double won, double aces, double missed) Serves(ServeKind kind, float skill, int points)
+    static (double won, double aces, double missed) Serves(ServeKind kind, float skill, int points, float? spread = null, System.Collections.Generic.Dictionary<Grade, (int won, int n)> grades = null)
     {
+        Grade grade = default;
         int won = 0, aces = 0, missed = 0, n = 0;
         for (int seed = 0; n < points; seed++)
         {
             var match = new Match(Enumerable.Repeat(Roster.Find("Leo").Stats, 4).ToArray(), seed);
-            var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed * 7) { Skill = skill, OnlyServe = kind }).ToArray();
+            var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed * 7) { Skill = skill, OnlyServe = kind, ServeSpread = spread }).ToArray();
             int server = 0;
-            match.Touched += e => { if (e.Touch == Touch.Serve) server = e.Player.Team; };
+            match.Touched += e => { if (e.Touch == Touch.Serve) (server, grade) = (e.Player.Team, e.Grade); };
             match.PointEnded += () =>
             {
                 n++;
                 if (match.PointWinner == server) won++;
+                if (grades != null) { grades.TryGetValue(grade, out var g); grades[grade] = (g.won + (match.PointWinner == server ? 1 : 0), g.n + 1); }
                 if (match.RallyTouches <= 2 && match.PointWinner == server) aces++;
                 if (match.RallyTouches <= 1 && match.PointWinner != server) missed++;
             };
@@ -235,9 +237,12 @@ static class MoveTests
         check(locked && free, "jump serves and skyballs need the ratings for them");
         check(behind && high, $"a jump serve takes off behind the line and hits {contact:0.00} m up, and a skyball climbs to {top:0.0} m");
 
-        double Won(ServeKind kind) => Serves(kind, 0.7f, 4000).won;
-        double standing = Won(ServeKind.Standing), jump = Won(ServeKind.Jump), sky = Won(ServeKind.Sky);
-        check(jump > standing + 0.01 && sky > jump && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
+        // Steady timing makes the harder serves worth it. Shaky timing makes the skyball the worst choice.
+        double Won(ServeKind kind, float spread) => Serves(kind, 0.7f, 6000, spread).won;
+        double standing = Won(ServeKind.Standing, 0.02f), jump = Won(ServeKind.Jump, 0.02f), sky = Won(ServeKind.Sky, 0.02f);
+        check(jump > standing + 0.01 && sky > jump + 0.01 && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
+        double safe = Won(ServeKind.Standing, 0.1f), fast = Won(ServeKind.Jump, 0.1f), wild = Won(ServeKind.Sky, 0.1f);
+        check(wild < safe - 0.01 && wild < fast - 0.01, $"with shaky timing a skyball is the worst choice (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
         check(Serves(ServeKind.Sky, 0.3f, 3000).missed > Serves(ServeKind.Standing, 0.3f, 3000).missed + 0.03, "a skyball with sloppy timing is missed more often");
     }
 
@@ -274,6 +279,41 @@ static class MoveTests
             $"blockers wait with their palms to the net, hands at chest height ({facing / (seen * 2f):P0} of the time, {low:0.00} to {highest:0.00} of their height)");
     }
 
+    // How far each serve lands from the aim, and how often it goes out or into the net, when nobody plays it.
+    public static void ServeMisses()
+    {
+        foreach (ServeKind kind in Enum.GetValues<ServeKind>())
+        {
+            var found = new System.Collections.Generic.Dictionary<Grade, System.Collections.Generic.List<(float miss, bool net, bool fault)>>();
+            for (int seed = 0; seed < 12000; seed++)
+            {
+                var star = new PlayerStats { Jump = 90, Accuracy = 90, Power = 90 };
+                var match = new Match(new[] { star, star, star, star }, seed);
+                Player server = match.Server;
+                var ai = new ComputerPlayer(match, server, seed + 5) { OnlyServe = kind, ServeSpread = 0.11f };
+                Vector2 aim = default;
+                float miss = 0;
+                Grade grade = default;
+                match.Touched += e =>
+                {
+                    Vector3 lands = match.Ball.At(match.Ball.TimeToFallTo(Ball.Radius)), to = Match.AimPoint(server.Team, aim);
+                    (miss, grade) = (Vector2.Distance(new Vector2(lands.X, lands.Z), new Vector2(to.X, to.Z)), e.Grade);
+                };
+                var inputs = new PlayerInput[4];
+                while (match.Phase == Phase.Serving || match.Phase == Phase.Rally)
+                {
+                    if (match.Phase == Phase.Serving) { inputs[server.Id] = ai.Think(); if (inputs[server.Id].AttackHeld) aim = inputs[server.Id].Aim; }
+                    else inputs[server.Id] = default;
+                    match.Step(inputs);
+                }
+                if (!found.TryGetValue(grade, out var list)) found[grade] = list = new();
+                list.Add((miss, Court.TeamAt(match.Ball.Position.Z) == server.Team, match.PointWinner != server.Team));
+            }
+            foreach (var g in found.OrderBy(g => g.Key))
+                Console.WriteLine($"{kind,-9} {g.Key,-8} misses by {g.Value.Average(v => v.miss) * 100:0} cm, out {g.Value.Count(v => v.fault && !v.net) / (double)g.Value.Count:P0}, net {g.Value.Count(v => v.net) / (double)g.Value.Count:P0} ({g.Value.Count})");
+        }
+    }
+
     public static void ServeTable()
     {
         foreach (float skill in new[] { .3f, .5f, .7f, .85f, 1f })
@@ -282,6 +322,13 @@ static class MoveTests
                 var r = Serves(kind, skill, 3000);
                 Console.WriteLine($"skill {skill} {kind,-9} won {r.won:P0} aces {r.aces:P0} missed {r.missed:P0}");
             }
+        // The same players, but with steadier and shakier serve timing.
+        foreach (ServeKind kind in Enum.GetValues<ServeKind>())
+        {
+            var grades = new System.Collections.Generic.Dictionary<Grade, (int won, int n)>();
+            var won = new[] { .02f, .035f, .05f, .065f, .08f, .1f, .13f }.Select(s => $"{s * 1000:0} ms {Serves(kind, .7f, 8000, s, grades).won:P0}").ToArray();
+            Console.WriteLine($"{kind,-9} off by {string.Join(", ", won)}; by grade {string.Join(", ", grades.OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Value.won / (double)g.Value.n:P0}"))}");
+        }
     }
 
     public static void Run(Action<bool, string> check)

@@ -29,6 +29,8 @@ namespace Volleyball.Core
 
         /// <summary>Set this to always use one serve, if the player can.</summary>
         public ServeKind? OnlyServe;
+        /// <summary>Set this for a serve timing of its own: how many seconds off it usually is. Left empty, it follows Skill.</summary>
+        public float? ServeSpread;
 
         /// <summary>Set this to choose who plays at the net on defense. Left empty, the better blocker does.</summary>
         public bool? AtNet;
@@ -159,7 +161,7 @@ namespace Volleyball.Core
             if (match.Server != me) return input;
             if (serveWait == 0)
             {
-                timingError = Gaussian() * (0.02f + 0.08f * (1 - Skill));
+                timingError = Gaussian() * (ServeSpread ?? 0.02f + 0.08f * (1 - Skill));
                 aim = new Vector2(Range(-0.8f, 0.8f), Range(-0.2f, 0.7f));
                 // Sharp players go for more, but not every time.
                 double pick = random.NextDouble();

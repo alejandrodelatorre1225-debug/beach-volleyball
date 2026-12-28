@@ -367,6 +367,8 @@ namespace Volleyball.Core
         }
 
         const float JumpTrouble = 1.6f, SkyTrouble = 2.4f;
+        /// <summary>A skyball only pays off for someone who times it well: anything short of perfect is wilder and easier to pass.</summary>
+        const float SkyMiss = 1.35f, SkyGood = 0.3f;
 
         // A jump serve: a few steps, a jump from behind the line, and the ball is hit at the top.
         const float RunFrom = 2.1f, JumpFrom = 0.35f, RunStarts = 0.3f, Glide = 2.1f;
@@ -508,14 +510,14 @@ namespace Volleyball.Core
             {
                 // As high as a house, and it comes straight down.
                 float apex = 10.5f + 2.5f * stats.Power / 99f - (serveGrade == Grade.Bad ? 3 : 0);
-                Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(aim, scatter * 2.3f), apex);
+                Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(aim, scatter * (serveGrade == Grade.Perfect ? 2.3f : 2.3f * SkyMiss)), apex);
             }
             else if (Server.Serve == ServeKind.Jump)
                 Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * 1.45f), speed * 1.28f, 0.10f + 1.2f * NetError(serveGrade, stats));
             else
                 Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter), speed, 0.2f + NetError(serveGrade, stats));
             // Topspin makes a jump serve dip, and a skyball drops out of the sun. Only a well-timed one does it properly.
-            float clean = serveGrade == Grade.Perfect ? 1 : serveGrade == Grade.Good ? 0.55f : serveGrade == Grade.Okay ? 0.15f : 0;
+            float clean = serveGrade == Grade.Perfect ? 1 : serveGrade == Grade.Good ? (Server.Serve == ServeKind.Sky ? SkyGood : 0.55f) : serveGrade == Grade.Okay ? 0.15f : 0;
             serveTrouble = clean * (Server.Serve == ServeKind.Jump ? JumpTrouble : Server.Serve == ServeKind.Sky ? SkyTrouble : 0);
             Phase = Phase.Rally;
             phaseTimer = 0;
