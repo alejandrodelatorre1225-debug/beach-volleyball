@@ -65,11 +65,50 @@ namespace Volleyball.Core
         public Vector2 PositionMove()
         {
             Vector2 spot = Destination();
+            bool mine = match.BallComingTo(me.Team) ? ShouldPlayBall(me) : IsBlocker(me);
+            if (!mine) return MakeRoom(spot);
             Vector2 to = new Vector2(spot.X - me.Position.X, spot.Y - me.Position.Z);
             float distance = to.Length();
             if (distance < 0.08f) return Vector2.Zero;
             // Ease off over the last stretch so the player stops on the spot.
             return to / distance * Math.Min(1f, distance / 0.6f);
+        }
+
+        /// <summary>Runs to a spot, but leaves the teammate room and goes around them instead of through them.</summary>
+        Vector2 MakeRoom(Vector2 spot)
+        {
+            const float room = 1.4f;
+            Player mate = match.Teammate(me);
+            Vector2 here = new Vector2(me.Position.X, me.Position.Z), there = new Vector2(mate.Position.X, mate.Position.Z);
+            // Where the teammate is about to play the ball also needs to stay free.
+            if (match.BallComingTo(me.Team) && ShouldPlayBall(mate)) spot = Clear(spot, InterceptSpot(mate), room);
+            Vector2 to = Clear(spot, there, room) - here;
+            float distance = to.Length();
+            Vector2 move = distance < 0.08f ? Vector2.Zero : to / distance * Math.Min(1f, distance / 0.6f);
+
+            Vector2 away = here - there;
+            float gap = away.Length();
+            if (gap > room || gap < 0.01f) return move;
+            away /= gap;
+            float close = 1 - gap / room, into = -Vector2.Dot(move, away);
+            if (into > 0)
+            {
+                // Turn the part that runs at the teammate into a step around them, on the side that is already nearer.
+                var around = new Vector2(-away.Y, away.X);
+                float turn = Vector2.Dot(move, around) >= 0 ? 1 : -1;
+                move += (away + around * turn) * into * Math.Min(1, close * 2);
+            }
+            move += away * close * 0.8f;
+            return move.Length() > 1 ? Vector2.Normalize(move) : move;
+        }
+
+        /// <summary>Moves a spot straight away from a point until it is far enough from it.</summary>
+        static Vector2 Clear(Vector2 spot, Vector2 from, float room)
+        {
+            Vector2 away = spot - from;
+            float distance = away.Length();
+            if (distance >= room) return spot;
+            return from + (distance > 0.05f ? away / distance : new Vector2(spot.X >= 0 ? -1 : 1, 0)) * room;
         }
 
         /// <summary>True if this player, not the teammate, should take the next touch.</summary>

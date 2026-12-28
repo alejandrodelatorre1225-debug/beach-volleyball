@@ -29,6 +29,8 @@ static class Program
         public Dictionary<string, int> Used = new Dictionary<string, int>(), Won = new Dictionary<string, int>(), Blocked = new Dictionary<string, int>();
         public bool Broken;
         public double Seconds;
+        /// <summary>Share of rally time that teammates stand inside each other, and the closest they get.</summary>
+        public double Overlap, Closest = 99;
         public double Average => Rallies.Average();
     }
 
@@ -70,15 +72,26 @@ static class Program
             lastPlayer = null; lastTeam = -1; run = 0;
         };
         var inputs = new PlayerInput[4];
-        long ticks = 0;
+        long ticks = 0, rally = 0, inside = 0;
         while (result.Rallies.Count < points && ticks < points * 120L * 90)
         {
             for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
             match.Step(inputs);
             ticks++;
+            if (match.Phase == Phase.Rally)
+                for (int team = 0; team < 2; team++)
+                {
+                    Player one = match.TeamPlayer(team, 0), two = match.TeamPlayer(team, 1);
+                    float x = one.Position.X - two.Position.X, z = one.Position.Z - two.Position.Z;
+                    double apart = Math.Sqrt(x * x + z * z);
+                    rally++;
+                    result.Closest = Math.Min(result.Closest, apart);
+                    if (apart < .6) inside++;
+                }
             var b = match.Ball.Position;
             if (float.IsNaN(b.X + b.Y + b.Z) || Math.Abs(b.Z) > 60) result.Broken = true;
         }
+        result.Overlap = inside / (double)rally;
         result.Seconds = ticks / 120.0 / points;
         if (result.Rallies.Count < points) result.Broken = true;
         return result;
@@ -206,6 +219,8 @@ static class Program
             Console.WriteLine($"   {m,-10} used {r.Used.GetValueOrDefault(m),5}, won the point {r.Won.GetValueOrDefault(m) / (double)Math.Max(1, r.Used.GetValueOrDefault(m)),4:P0}, blocked {r.Blocked.GetValueOrDefault(m) / (double)Math.Max(1, r.Used.GetValueOrDefault(m)),4:P0}");
         Console.WriteLine($"   dives that got the ball up: {r.Used.GetValueOrDefault("Dive")}");
         Check(new[] { "Dive", "Quick set", "Shoot set", "Cut shot", "Poke", "Roll shot" }.All(m => r.Used.GetValueOrDefault(m) > 50), "computer players use every move");
+        Console.WriteLine($"   teammates inside each other {r.Overlap:P2} of the time, closest {r.Closest:0.00} m");
+        Check(r.Overlap < .001 && r.Closest > .45, "teammates give each other room");
         Check(!r.Broken, "no double touches, no fourth touches, no stuck rallies");
         Check(r.Average > 5 && r.Average < 25, "rallies are a playable length");
         Check(Math.Abs(r.Points[0] / 1500.0 - .5) < .06, "even teams win about equally");

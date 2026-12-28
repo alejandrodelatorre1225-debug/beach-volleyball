@@ -158,6 +158,8 @@ namespace Volleyball.Core
             phaseTimer += dt;
 
             foreach (Player p in Players) Move(p, inputs[p.Id], dt);
+            if (Phase != Phase.Serving)
+                for (int team = 0; team < 2; team++) KeepApart(TeamPlayer(team, 0), TeamPlayer(team, 1), dt);
 
             switch (Phase)
             {
@@ -466,6 +468,36 @@ namespace Volleyball.Core
             p.Position.Z = p.Team == 0
                 ? Math.Clamp(p.Position.Z, -limitZ, -0.3f)
                 : Math.Clamp(p.Position.Z, 0.3f, limitZ);
+        }
+
+        /// <summary>The closest teammates' middles come to each other, in metres.</summary>
+        public const float BodyWidth = 0.7f;
+
+        /// <summary>Teammates can't stand inside each other. Whoever is busy with the ball keeps their line and the other gives way.</summary>
+        void KeepApart(Player a, Player b, float dt)
+        {
+            Vector2 between = new Vector2(b.Position.X - a.Position.X, b.Position.Z - a.Position.Z);
+            float distance = between.Length();
+            if (distance >= BodyWidth) return;
+            between = distance > 0.01f ? between / distance : Vector2.UnitX;
+            float busyA = Busy(a), busyB = Busy(b), share = busyB / (busyA + busyB);
+            // Quick enough to stop a run, and still a step to the side instead of a jump.
+            float push = Math.Min(BodyWidth - distance, 4.5f * dt);
+            Shift(a, -between, push * share);
+            Shift(b, between, push * (1 - share));
+        }
+
+        /// <summary>How much a player's line matters: a lot in the air, in a dive or about to play the ball.</summary>
+        float Busy(Player p) =>
+            p.Airborne || p.DiveTime > 0 || p.AttackLoading || p.PassArmed || p.Receive.Active ? 20 : p.Recovery > 0 ? 4 : 1;
+
+        void Shift(Player p, Vector2 way, float by)
+        {
+            p.Position.X += way.X * by;
+            p.Position.Z = p.Team == 0 ? Math.Min(p.Position.Z + way.Y * by, -0.3f) : Math.Max(p.Position.Z + way.Y * by, 0.3f);
+            // Don't keep running into the other player.
+            float into = Vector2.Dot(p.Velocity, way);
+            if (into < 0 && Busy(p) < 20) p.Velocity -= way * into * 0.25f;
         }
 
         void Act(Player p, PlayerInput input)
