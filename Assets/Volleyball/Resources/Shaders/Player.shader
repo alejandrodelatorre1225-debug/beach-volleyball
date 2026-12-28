@@ -117,7 +117,7 @@ Shader "Volleyball/Player"
                 half glint = Glint(normal, sun.direction, view, rough, facing);
                 if (skin > 0.5) glint = glint * 0.75 + 0.35 * Glint(normal, sun.direction, view, rough * 0.62, facing);
                 color += sun.color * (glint * saturate(dot(normal, sun.direction)) * open * outside);
-                half mirror = (0.04 + (max(shine, 0.04) - 0.04) * edge) * (eye ? 1.6 : 1) * outside;
+                half mirror = (0.04 + max(shine - 0.04, 0) * (eye ? 1 : 0.3) * edge) * (eye ? 1.6 : 1) * outside;
                 color += GlossyEnvironmentReflection(reflect(-view, normal), rough, 1) * mirror;
                 return half4(AddFog(color, input.at), 1);
             }

@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage, sparse
+from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import cKDTree
 
 from players import PLAYERS
@@ -74,7 +75,25 @@ class Base:
         self.joints, self.rig = rig['joints'], rig['bones']
         self.weights = self.simple_weights()
         self.subdivide()
+        self.round_fingertips()
         self.moves = np.zeros((len(self.points), len(MOVES) * 3))
+
+    def round_fingertips(self):
+        """MakeHuman's fingers end in a flat cut. This pushes the middle of each cut out into a dome."""
+        skin = np.unique([c[0] for f in self.groups['body'] for c in f])
+        p = self.points[skin]
+        for side in 'LR':
+            for finger in range(1, 6):
+                start, end = (self.points[self.joints[f'finger{finger}-3.{side}____{k}']].mean(0) for k in ('head', 'tail'))
+                way = (end - start) / np.linalg.norm(end - start)
+                along = (p - end) @ way
+                out = p - end - along[:, None] * way
+                last = (along > -0.12) & (along < 0.1) & (np.linalg.norm(out, axis=1) < 0.2)
+                # The joint isn't exactly in the middle of the finger.
+                out = out - out[last].mean(0)
+                wide = np.linalg.norm(out, axis=1)
+                dome = np.sqrt(np.clip(1 - (wide / wide[last].max()) ** 2, 0, 1)) * step(-0.09, -0.01, along - along[last].max())
+                self.points[skin[last]] += (dome[:, None] * 0.055 * way)[last]
 
     def target(self, name):
         out = np.zeros((self.plain, 3))
@@ -441,6 +460,9 @@ def mouth(b):
     x, y, z = np.abs(b[:, 0]), b[:, 1], b[:, 2]
     here = (x < 0.36) & (y > 6.5) & (y < 6.95)
     inside = here * step(0.02, -0.02, z - (1.43 - 0.9 * np.maximum(x - 0.2, 0) + 0.5 * np.maximum(0.2 - x, 0))) * (z > 0.9)
+    # Farther back it widens into a hollow that ends under the tongue.
+    deep = (x < np.interp(y, [6.25, 6.3, 6.4, 6.5], [0.13, 0.28, 0.35, 0.37])) & (y > 6.25) & (y < 7.0) & (z > 0.5) & (z < 1.25)
+    inside = np.maximum(inside, deep)
     corner = here * (z > 0.9) * step(1.0, 0.55, np.hypot((x - 0.225) / 0.065, (y - 6.645) / 0.028))
     return inside, corner
 
@@ -535,13 +557,34 @@ def make_hair(body, look, scale):
         ring, tris = tube([root + [0, 0.006, 0.010], root + [0, 0.012, -0.006]], [0.021, 0.021], 12)
         pieces.append(('band', loose(ring, tris, 'Head', m)))
     if look.get('headband'):
-        # It sits on the skin at the forehead, and on top of the hair everywhere else.
-        out = {'short': .021, 'swept': .022, 'buzz': .005, 'tied': .014, 'curly': .040, 'afro': .078, 'mohawk': .006}[style]
+        # It sits on the skin at the forehead, and on top of the hair everywhere else. Big hair swallows it at the sides.
         rim, middle = around_head(body, lambda b: 7.80 + 0.10 * (b[:, 2] - 0.3), 0.2)
         t = np.arange(48) / 48 * 2 * np.pi
-        away = 0.0035 + (out - 0.0035) * step(1.1, 1.7, np.minimum(t, 2 * np.pi - t))
-        rows = [rim(t, away + deep) + [0, up, 0] for deep, up in
-                ((-0.005, -0.0125), (0.001, -0.0135), (0.0035, -0.010), (0.0045, 0), (0.0035, 0.010), (0.001, 0.0135), (-0.005, 0.0125))]
+        # Angles are taken from the middle of the skull, so the ring is even all the way round.
+        ring = rim(t)
+        middle = (ring[:, 2].min() + ring[:, 2].max()) / 2
+        line = np.interp(np.cos(t), np.cos(t[24::-1]), ring[24::-1, 1])
+        under = [body.p[(body.base[:, 1] > 7.0) & (np.abs(body.base[:, 0]) < 0.78)]]
+        if style in ('short', 'swept', 'tied'):
+            under.append(pieces[0][1].p)
+
+        def surface(up):
+            """How far the head and hair reach at a height, all the way round."""
+            reach = []
+            for p in under:
+                turn = np.arctan2(p[:, 0], p[:, 2] - middle)
+                far = np.hypot(p[:, 0], p[:, 2] - middle)
+                places = np.concatenate([np.stack([(turn + a) * 0.1, p[:, 1]], 1) for a in (-2 * np.pi, 0, 2 * np.pi)])
+                reach.append(LinearNDInterpolator(places, np.tile(far, 3))(np.stack([t * 0.1, line + up], 1)))
+            far = np.nanmax(reach, 0)
+            # Cloth is stretched, so it bridges dips instead of following them.
+            return np.maximum(far, ndimage.gaussian_filter1d(far, 2, mode='wrap'))
+
+        rows = []
+        for deep, up, at in ((-0.004, -0.0125, -0.0125), (0.0015, -0.0135, -0.0125), (0.0045, -0.010, -0.010), (0.0055, 0, 0),
+                             (0.0045, 0.010, 0.010), (0.0015, 0.0135, 0.0125), (-0.004, 0.0125, 0.0125)):
+            far = surface(at) + deep
+            rows.append(np.stack([np.sin(t) * far, line + up, middle + np.cos(t) * far], 1))
         ring = np.concatenate(rows)
         band = loose(ring, outwards(ring, grid(7, 48, True), [0, rows[3][:, 1].mean(), middle]), 'Head', m)
         pieces.append(('band', band))
@@ -1187,11 +1230,11 @@ SHINE = {'teeth': 0.75, 'tongue': 0.6, 'lash': 0.1, 'skin': 0.40, 'shirt': 0.16,
 
 # ---------------------------------------------------------------- Putting a player together
 
-FACE, SCALP, ARM, REST = 0.15, 0.16, 0.30, 0.5
+FACE, SCALP, HAND, ARM, REST = 0.15, 0.16, 0.13, 0.30, 0.5
 
 
-def lighten(p, uv, w, moves, normals, fine, tris, target):
-    """Reduces the triangle count with Blender, keeping texture seams and weights."""
+def lighten(p, uv, w, moves, normals, most, tris, target):
+    """Reduces the triangle count with Blender, keeping texture seams and weights. `most` limits how easily each point may go."""
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mesh = bpy.data.meshes.new('m')
@@ -1211,11 +1254,13 @@ def lighten(p, uv, w, moves, normals, fine, tris, target):
     head = share('Head')
     front = (p[:, 2] > np.quantile(p[:, 2][head > 0.5], 0.45)) if (head > 0.5).any() else head > 1
     arm = share(*(b + s for b in ('Clavicle', 'Shoulder', 'UpperArm', 'Forearm', 'Wrist', 'Hand', 'Fingers', 'Thumb') for s in 'LR'))
-    go = np.where(head > 0.5, np.where(front, FACE, SCALP), np.where(arm > 0.4, ARM, REST))[first]
+    hand = share(*(b + s for b in ('Hand', 'Fingers', 'Thumb') for s in 'LR'))
+    go = np.where(head > 0.5, np.where(front, FACE, SCALP), np.where(hand > 0.4, HAND, np.where(arm > 0.4, ARM, REST)))[first]
     # The shirt holds the number, so its texture mustn't slip.
     go = np.where((uv[first][:, 0] > 0.5) & (uv[first][:, 1] > 0.775), go * 0.7, go)
     # Texture seams hold their shape, and at 0 nothing goes at all.
-    go[(np.bincount(back.ravel()) > 1) | fine[first]] = 0
+    go = np.minimum(go, most[first])
+    go[np.bincount(back.ravel()) > 1] = 0
     for i, amount in enumerate(go):
         group.add([i], float(amount), 'REPLACE')
     modifier = ob.modifiers.new('d', 'DECIMATE')
@@ -1267,13 +1312,18 @@ def together(final, normals, target):
     out = []
     if rich:
         p, uv, w, moves, n, tris = join(rich)
-        # Ears, eyelids and mouths are small but full of curves.
+        # Ears, eyelids, mouths and fingertips are small but full of curves.
         base = np.concatenate([x.base for (_, x), _ in rich])
         fine = (np.abs(base[:, 0]) > 0.70) & (np.abs(base[:, 0]) < 0.95) & (base[:, 1] > 6.75) & (base[:, 1] < 7.6) & (base[:, 2] < 0.70) & (base[:, 2] > 0.2)
         fine |= (np.abs(base[:, 0]) < 0.4) & (base[:, 1] > 6.5) & (base[:, 1] < 6.95) & (base[:, 2] > 1.38)
         fine |= (np.abs(base[:, 0]) > 0.14) & (np.abs(base[:, 0]) < 0.52) & (np.abs(base[:, 1] - 7.27) < 0.12) & (base[:, 2] > 1.15)
+        tips = np.array([[3.92, 2.0, 2.88], [4.53, 1.59, 3.19], [4.78, 1.3, 3.01], [4.92, 1.22, 2.72], [4.86, 1.29, 2.35]])
+        tip = cKDTree(tips).query(np.concatenate([np.abs(base[:, :1]), base[:, 1:]], 1))[0]
+        fine |= tip < 0.09
         fine &= np.concatenate([np.full(len(x.p), kind == 'skin') for (kind, x), _ in rich])
-        out.append(lighten(p, uv, w, moves, n, fine, tris, target))
+        # Eyes are nearly flat to a machine, but a missing point smears the iris.
+        fine |= np.concatenate([np.full(len(x.p), kind.startswith('eye')) for (kind, x), _ in rich])
+        out.append(lighten(p, uv, w, moves, n, np.where(fine, 0, np.where(tip < 0.18, 0.08, 1)), tris, target))
     if simple:
         out.append(join(simple))
     if len(out) == 1:

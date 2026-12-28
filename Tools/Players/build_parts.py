@@ -275,7 +275,7 @@ def build_body(family, shirt, shorts, folder):
     picture, bumps, normals = paint(final, around, bp.SIZE, bp.SIZE, colour, look)
     spot = [int(bp.LASH_SPOT[1] * bp.SIZE), int(bp.LASH_SPOT[0] * bp.SIZE)]
     picture[spot[0] - 24:spot[0] + 24, spot[1] - 24:spot[1] + 24] = [14, 11, 10, 25]
-    p, uv, w, moves, normal, tris = bp.together(final, normals, 38000)
+    p, uv, w, moves, normal, tris = bp.together(final, normals, 40000)
     save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, moves, normal, tris, picture, bumps, True)
 
 
