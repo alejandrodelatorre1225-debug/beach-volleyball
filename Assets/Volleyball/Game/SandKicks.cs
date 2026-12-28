@@ -10,11 +10,12 @@ namespace Volleyball.Game
         class Feet
         {
             public bool Up, Diving;
+            public float Slid;
             public float Walked;
             public System.Numerics.Vector3 Last;
         }
 
-        readonly ParticleSystem grains, puffs;
+        readonly ParticleSystem grains, clouds;
         readonly Feet[] feet = { new Feet(), new Feet(), new Feet(), new Feet() };
         bool ballDown;
         /// <summary>The color of the sand in sunlight.</summary>
@@ -22,11 +23,11 @@ namespace Volleyball.Game
 
         public SandKicks(Transform parent)
         {
-            grains = Make(parent, "Sand grains", 900, 1, 1);
-            puffs = Make(parent, "Sand puffs", 160, 0.06f, 2.4f);
+            grains = Make(parent, "Sand grains", 1500, 1, false);
+            clouds = Make(parent, "Clouds of sand", 160, 0.45f, true);
         }
 
-        static ParticleSystem Make(Transform parent, string name, int most, float gravity, float grow)
+        static ParticleSystem Make(Transform parent, string name, int most, float gravity, bool cloud)
         {
             var system = new GameObject(name).AddComponent<ParticleSystem>();
             system.transform.SetParent(parent, false);
@@ -40,17 +41,26 @@ namespace Volleyball.Game
             ParticleSystem.ShapeModule shape = system.shape;
             shape.enabled = false;
             ParticleSystem.SizeOverLifetimeModule size = system.sizeOverLifetime;
-            size.enabled = grow > 1;
-            size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, 1 / grow, 1, 1));
+            size.enabled = cloud;
+            size.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, 0.4f, 0, 1.2f), new Keyframe(1, 1, 0, 0)));
             ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
             color.enabled = true;
             var fade = new Gradient();
-            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(0.8f, 0.4f), new GradientAlphaKey(0, 1) });
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 0.35f), new GradientAlphaKey(0, 1) });
             color.color = fade;
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = Materials.Own("Dust");
-            // Grains are solid lumps, and puffs are soft.
-            renderer.sharedMaterial.SetFloat("_Hard", grow > 1 ? 1.4f : 5);
+            if (cloud)
+            {
+                renderer.sharedMaterial.SetFloat("_Painted", 1);
+                renderer.sharedMaterial.SetTexture("_Cloud", Resources.Load<Texture2D>("Places/spray"));
+                // The picture holds four clouds. Each one in the air is any of them, turned any way.
+                ParticleSystem.TextureSheetAnimationModule sheet = system.textureSheetAnimation;
+                sheet.enabled = true;
+                sheet.numTilesX = sheet.numTilesY = 2;
+                sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0);
+                sheet.startFrame = new ParticleSystem.MinMaxCurve(0, 0.999f);
+            }
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return system;
@@ -67,7 +77,17 @@ namespace Volleyball.Game
                 bool up = p.Airborne;
                 if (f.Up && !up) Kick(at, way * 0.25f, 30, 1.9f, 0.6f);        // landing
                 if (!f.Up && up) Kick(at, -way * 0.2f, 14, 1.5f, 0.4f);         // taking off
-                if (p.IsDiving != f.Diving) Kick(at + way.normalized * (f.Diving ? 0.7f : 0), way * 0.4f, f.Diving ? 80 : 24, 2.8f, 0.9f);
+                if (p.IsDiving && !f.Diving) Kick(at, -way * 0.12f, 22, 2.0f, 0.55f);      // pushing off
+                if (p.IsDiving)
+                {
+                    // The chest and arms plough through the sand once they're down.
+                    f.Slid = f.Diving ? f.Slid + System.Numerics.Vector3.Distance(p.Position, f.Last) : 0;
+                    if (f.Slid > 0.5f)
+                    {
+                        f.Slid -= 0.12f;
+                        Kick(at + way.normalized * 0.45f, way * 0.28f, 10, 1.7f, 0.5f);
+                    }
+                }
                 float moved = System.Numerics.Vector3.Distance(p.Position, f.Last);
                 f.Walked = up || moved > 1 ? 0 : f.Walked + moved;
                 if (f.Walked > 0.85f && way.magnitude > 1.6f)
@@ -86,30 +106,34 @@ namespace Volleyball.Game
 
         void Kick(Vector3 at, Vector3 way, int count, float up, float dust)
         {
+            // Thrown sand is a little darker and warmer than the sunlit ground, which is mostly glare.
+            Color shade = Color * new Color(1.03f, 0.93f, 0.79f);
             var bit = new ParticleSystem.EmitParams();
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < count * 3; i++)
             {
                 Vector2 side = Random.insideUnitCircle;
-                bit.position = at + new Vector3(side.x, 0, side.y) * 0.12f;
-                bit.velocity = way + new Vector3(side.x * 1.1f, Random.Range(0.35f, 1f) * up, side.y * 1.1f);
-                bit.startLifetime = Random.Range(0.35f, 0.70f);
-                bit.startSize = Random.Range(0.03f, 0.10f);
-                // Grains look dark against the lit sand, with a few that catch the sun.
-                bit.startColor = Color * (i % 3 == 0 ? 1.05f : Random.Range(0.42f, 0.68f)) + new Color(0, 0, 0, 1);
+                bit.position = at + new Vector3(side.x, 0, side.y) * 0.14f;
+                bit.velocity = way + new Vector3(side.x, Random.Range(0.3f, 1f) * up, side.y);
+                bit.startLifetime = Random.Range(0.35f, 0.75f);
+                bit.startSize = Random.Range(0.010f, 0.026f);
+                Color color = shade * Random.Range(0.45f, 0.95f);
+                color.a = 1;
+                bit.startColor = color;
                 grains.Emit(bit, 1);
             }
-            for (int i = 0; i < count / 4; i++)
+            for (int i = 0; i < Mathf.Max(1, count / 5); i++)
             {
                 Vector2 side = Random.insideUnitCircle;
-                bit.position = at + new Vector3(side.x * 0.15f, 0.05f, side.y * 0.15f);
-                bit.velocity = way * 0.5f + new Vector3(side.x, Random.Range(0.2f, 0.6f), side.y) * 0.6f;
-                bit.startLifetime = Random.Range(0.45f, 0.9f);
+                bit.position = at + new Vector3(side.x * 0.12f, 0.06f, side.y * 0.12f);
+                bit.velocity = way * 0.7f + new Vector3(side.x * 0.5f, Random.Range(0.25f, 0.6f) * up, side.y * 0.5f);
+                bit.startLifetime = Random.Range(0.4f, 0.75f);
                 bit.startSize = dust * Random.Range(0.7f, 1.2f);
-                // A cloud of sand is in its own shade, so it's darker than the ground behind it.
-                Color color = Color * 0.80f;
-                color.a = 0.50f;
+                bit.rotation = Random.Range(0, 360f);
+                bit.angularVelocity = Random.Range(-90f, 90f);
+                Color color = shade * Random.Range(0.7f, 1f);
+                color.a = 0.8f;
                 bit.startColor = color;
-                puffs.Emit(bit, 1);
+                clouds.Emit(bit, 1);
             }
         }
     }

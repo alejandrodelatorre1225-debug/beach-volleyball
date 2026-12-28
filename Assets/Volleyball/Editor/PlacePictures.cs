@@ -28,7 +28,7 @@ namespace Volleyball.Editor
             picture.alphaIsTransparency = true;
             picture.wrapMode = name == "waterfall" ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
             // Without this, leaves get thinner the further away they are.
-            picture.mipMapsPreserveCoverage = name != "waterfall" && name != "shaft";
+            picture.mipMapsPreserveCoverage = name != "waterfall" && name != "shaft" && name != "spray";
             picture.alphaTestReferenceValue = 0.42f;
         }
     }

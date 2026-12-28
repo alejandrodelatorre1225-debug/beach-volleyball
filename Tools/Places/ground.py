@@ -376,3 +376,43 @@ def treetops(size=1024, low=(0.045, 0.115, 0.03), high=(0.30, 0.44, 0.12), count
     color = np.where((kind > 0.86)[..., None], color * np.array([1.35, 1.12, 0.7]), color)
     color = color * (0.66 + 0.38 * smooth(0, 0.30, d2 - d))[..., None]
     return np.clip(color, 0, 1), normals(height, 0.55)
+
+
+def spray(size=1024, seed=71):
+    """Four clouds of thrown sand in a square: streaks of grains flying outwards, thick in the middle."""
+    rng = np.random.default_rng(seed)
+    half = size // 2
+    y, x = (np.mgrid[0:half, 0:half] + 0.5) / half * 2 - 1
+    far, turn = np.hypot(x, y), np.arctan2(y, x)
+    out = np.zeros((size, size, 4), np.float32)
+    for cell in range(4):
+        # Fingers of sand reach further out in some directions than in others.
+        reach = 0.62 + sum(rng.uniform(0.03, 0.11) / k ** 0.5 * np.sin(k * turn + rng.uniform(0, 6.3)) for k in range(2, 10))
+        body = np.clip(1 - far / np.maximum(reach, 0.3), 0, 1)
+        lumps = sum(blur(rng.standard_normal((half, half)), s) * s * w for s, w in ((26, 1.6), (11, 1.2), (5, 0.8)))
+        thick = np.clip(body * 1.5 + body ** 0.5 * lumps * 0.42, 0, 1)
+        # Grains and small clumps, more of them where the sand is thick.
+        grains, light = np.zeros((half, half), np.float32), np.full((half, half), 0.9, np.float32)
+        chance = np.clip(thick + 0.22 * np.clip(1 - far / 0.92, 0, 1), 0, 1)
+        count = 0
+        while count < 2600:
+            px, py = rng.uniform(10, half - 10, 2)
+            if rng.random() > chance[int(py), int(px)] ** 1.2: continue
+            count += 1
+            r = min(rng.lognormal(0.75, 0.45), 6.5)
+            x0, y0, k = int(px), int(py), 8
+            gy, gx = np.mgrid[max(y0 - k, 0):min(y0 + k, half), max(x0 - k, 0):min(x0 + k, half)]
+            a = rng.uniform(0, 3.14)
+            u, v = (gx - px) * np.cos(a) + (gy - py) * np.sin(a), (gy - py) * np.cos(a) - (gx - px) * np.sin(a)
+            dot = np.clip(r - np.hypot(u, v * rng.uniform(1, 1.8)) + 0.5, 0, 1)
+            part = np.s_[gy[0, 0]:gy[-1, 0] + 1, gx[0, 0]:gx[0, -1] + 1]
+            light[part] = light[part] * (1 - dot) + rng.uniform(0.62, 1.0) * dot
+            grains[part] = np.maximum(grains[part], dot)
+        haze = blur(thick, 5) ** 1.3 * 0.62
+        alpha = 1 - (1 - haze) * (1 - grains * 0.92)
+        alpha *= np.clip((1 - np.maximum(abs(x), abs(y))) * 12, 0, 1)
+        # The low side of the cloud is in its own shade.
+        shade = light * (1.0 - 0.16 * np.clip(thick, 0, 1) * (0.5 + 0.5 * y))
+        r, c = cell // 2 * half, cell % 2 * half
+        out[r:r + half, c:c + half] = np.dstack([shade] * 3 + [alpha])
+    return out

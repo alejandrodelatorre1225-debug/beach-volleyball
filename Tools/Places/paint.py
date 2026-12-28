@@ -30,7 +30,7 @@ SURFACES = {
     'jungle_bark': lambda: ground.bark(1024, 'jungle'), 'treetops': ground.treetops, 'carved': carved,
 }
 PICTURES = {
-    'prints': ground.footprints, 'ripples': ground.ripples, 'foam': ground.foam,
+    'prints': ground.footprints, 'ripples': ground.ripples, 'foam': ground.foam, 'spray': ground.spray,
     'sky_beach': sky.beach, 'sky_campus': sky.campus, 'sky_jungle': sky.jungle,
     'palm_leaf': plants.palm, 'fern': plants.fern, 'banana': plants.banana, 'monstera': plants.monstera, 'vine': plants.vine,
     'oak_leaves': plants.cluster, 'bush': lambda: plants.cluster(**BUSH), 'hibiscus': lambda: plants.cluster(**BUSH, flowers=11),

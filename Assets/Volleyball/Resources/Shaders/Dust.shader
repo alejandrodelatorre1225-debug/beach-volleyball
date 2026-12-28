@@ -1,9 +1,10 @@
-// Soft round dots, for sand in the air.
+// Sand in the air: small round grains, or painted clouds of them.
 Shader "Volleyball/Dust"
 {
     Properties
     {
-        _Hard("How sharp the edge is", Float) = 1
+        [NoScaleOffset] _Cloud("Picture of a cloud of sand", 2D) = "white" {}
+        _Painted("0 for a round grain, 1 for the picture", Float) = 0
     }
     SubShader
     {
@@ -23,8 +24,9 @@ Shader "Volleyball/Dust"
             #include "PlaceShared.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float _Hard;
+                float _Painted;
             CBUFFER_END
+            TEXTURE2D(_Cloud); SAMPLER(sampler_Cloud);
 
             struct Corner
             {
@@ -45,14 +47,15 @@ Shader "Volleyball/Dust"
                 Spot spot;
                 spot.position = TransformObjectToHClip(corner.position.xyz);
                 spot.color = corner.color;
-                spot.uv = corner.uv * 2 - 1;
+                spot.uv = corner.uv;
                 return spot;
             }
 
             half4 Fragment(Spot input) : SV_Target
             {
-                half inside = saturate(1 - dot(input.uv, input.uv));
-                return half4(input.color.rgb, input.color.a * saturate(inside * inside * _Hard));
+                float2 away = input.uv * 2 - 1;
+                half4 grain = half4(1, 1, 1, saturate((1 - dot(away, away)) * 4));
+                return input.color * lerp(grain, SAMPLE_TEXTURE2D(_Cloud, sampler_Cloud, input.uv), _Painted);
             }
             ENDHLSL
         }
