@@ -391,8 +391,8 @@ namespace Volleyball.Core
                 if (lean.Length() > 0.2f) lean *= 0.2f / lean.Length();
                 wantNeck += lean;
                 wantPelvis -= push * 0.0012f;
-                wantPelvis.Y += playing ? 0.045f * run : -0.02f * gait.Moving;
-                wantNeck.Y += playing ? 0.05f * run : -0.02f * gait.Moving;
+                wantPelvis.Y += playing ? (0.045f + 0.015f * gait.Natural) * run : (-0.02f + 0.027f * gait.Natural) * gait.Moving;
+                wantNeck.Y += playing ? (0.05f + 0.015f * gait.Natural) * run : (-0.02f + 0.027f * gait.Natural) * gait.Moving;
                 if (free < 0.01f) return;
                 Vector3 HandAt(float phase, int side)
                 {
@@ -401,7 +401,15 @@ namespace Volleyball.Core
                     var walk = new Vector3((0.27f * wide - 0.03f * s) * side, 0.83f + 0.04f * s * s + 0.03f * s, 0.07f + 0.2f * s);
                     var sprint = new Vector3((Math.Max(0.25f * wide, 0.255f) - 0.06f * Math.Max(s, 0) + 0.02f * Math.Max(-s, 0)) * side, 1.10f + 0.17f * s, 0.20f + 0.26f * s);
                     // A big chest pushes the arms out.
-                    return Vector3.Lerp(walk, sprint + new Vector3(0.055f * side, 0, 0.03f) * bulk, run);
+                    Vector3 made = Vector3.Lerp(walk, sprint + new Vector3(0.055f * side, 0, 0.03f) * bulk, run);
+                    if (gait.Natural <= 0) return made;
+                    // Going forwards, the arms swing the way real ones do. They hang from the shoulders, so they go where the neck goes.
+                    phase += 0.5f;
+                    float swing = Style.ArmSwing, middle = 0.1f, level = -0.7f + 0.2f * run;
+                    var real = new Vector3((Math.Max(Strides.HandOut.At(phase, run) * wide + 0.045f * run, 0.215f * run) + 0.05f * bulk) * side,
+                        level + (Strides.HandUp.At(phase, run) - level) * swing, middle + (Strides.HandFront.At(phase, run) - middle) * swing);
+                    real += wantNeck + new Vector3(0, 0, 0.03f * bulk);
+                    return Vector3.Lerp(made, real, gait.Natural);
                 }
                 const float moment = 0.004f;
                 float now = gait.Phase, later = now + moment * gait.Rate;
@@ -412,8 +420,15 @@ namespace Volleyball.Core
                 var loose = new Hold(new Vector3(0.3f, -0.25f, -1), new Vector3(-0.7f, 0, -0.7f), 0.05f, 0.25f);
                 var pumping = new Hold(new Vector3(0.3f, -0.55f, -1), new Vector3(-1, 0, 0.1f), 0, 0.95f);
                 Hold swinging = Hold.Mix(loose, pumping, run);
-                wantHoldL = Hold.Mix(wantHoldL, swinging, free);
-                wantHoldR = Hold.Mix(wantHoldR, swinging, free);
+                wantHoldL = Hold.Mix(wantHoldL, Elbowed(now), free);
+                wantHoldR = Hold.Mix(wantHoldR, Elbowed(now + 0.5f), free);
+
+                Hold Elbowed(float phase)
+                {
+                    Hold h = swinging;
+                    h.Elbow = Vector3.Lerp(h.Elbow, new Vector3(Strides.ElbowOut.At(phase, run), Strides.ElbowUp.At(phase, run), Strides.ElbowFront.At(phase, run)), gait.Natural);
+                    return h;
+                }
             }
 
             Shape Now() => new Shape
@@ -736,9 +751,24 @@ namespace Volleyball.Core
             float shoulders = -MathF.Cos(turned) * (0.09f + 0.13f * run) * Style.Shoulders * ahead * busy;
             var shift = new Vector3(-MathF.Cos(over) * (0.022f - 0.01f * run) * Style.Hips * steps * busy,
                 MathF.Cos(2 * over) * (0.016f - 0.04f * run * Style.Bounce) * steps * busy, 0);
-            Vector3 pelvis = body.Pelvis + shift, neck = body.Neck + new Vector3(shift.X * 0.3f, shift.Y, 0);
+            Vector3 neckShift = new Vector3(shift.X * 0.3f, shift.Y, 0);
+            float chestDrop = 0, real = gait.Natural, part = steps * busy;
+            if (real * part > 0)
+            {
+                // The curves start as the left foot lands, and their sides are toward it.
+                float phase = gait.Phase, bob = Strides.Bob.At(phase, run) * (1 + (Style.Bounce - 1) * run), sway = -Strides.Sway.At(phase, run) * Style.Hips;
+                hipTurn += (Strides.HipTurn.At(phase, run) * Style.Hips * part - hipTurn) * real;
+                hipDrop += (Strides.HipDrop.At(phase, run) * Style.Hips * part - hipDrop) * real;
+                shoulders += (Strides.ChestTurn.At(phase, run) * Style.Shoulders * part - shoulders) * real;
+                chestDrop = Strides.ChestDrop.At(phase, run) * Style.Shoulders * part * real;
+                var recorded = new Vector3(sway, bob, Strides.Surge.At(phase, run)) * part;
+                shift = Vector3.Lerp(shift, recorded, real);
+                neckShift = Vector3.Lerp(neckShift, recorded + new Vector3(-Strides.NeckSway.At(phase, run), 0, Strides.NeckNod.At(phase, run)) * part, real);
+            }
+            Vector3 pelvis = body.Pelvis + shift, neck = body.Neck + neckShift;
             Vector3 up = Vector3.Normalize(neck - pelvis);
-            Quaternion chest = Facing3(up, Vector3.UnitZ) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, body.Twist + shoulders);
+            Quaternion chest = Facing3(up, Vector3.UnitZ) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, body.Twist + shoulders)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -chestDrop);
             // Hips tilt only part of the way with the back, and turn only part of the way with the shoulders.
             Vector3 hipUp = Vector3.Normalize(Vector3.Lerp(Vector3.UnitY, up, up.Y < 0.5f ? 1 : 0.55f));
             Quaternion hips = Facing3(hipUp, Vector3.UnitZ) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, body.Twist * 0.35f + hipTurn)

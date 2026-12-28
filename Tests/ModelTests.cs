@@ -201,13 +201,16 @@ static class ModelTests
                 {
                     runner.Velocity = new Vector2(x, z) * Math.Min(1, t / 30f);
                     runner.Position += new Vector3(runner.Velocity.X, 0, runner.Velocity.Y) * Match.TickSeconds;
-                    Vector3 was0 = body[Bone.FootL];
+                    // The sole, because the ankle rolls forward over a foot that stays put.
+                    float ankle = Load(card.Id).Rest[(int)Bone.FootL].Y;
+                    Vector3 Sole() => body[Bone.FootL] - Vector3.Transform(new Vector3(0, ankle, 0), body.Rotations[(int)Bone.FootL]);
+                    Vector3 was0 = Sole();
                     // Someone running on past the ball would turn around, so it stays ahead.
                     body.Update(runner, runner.Position + new Vector3(0, 1, 12), Match.TickSeconds);
                     if (t < 120) continue;
-                    if (was && body.Steps.Left.Planted && body.Steps.Left.Pitch < 0.03f)
+                    if (was && body.Steps.Left.Planted && Math.Abs(body.Steps.Left.Pitch) < 0.03f)
                     {
-                        Vector3 went = body[Bone.FootL] - was0;
+                        Vector3 went = Sole() - was0;
                         slid += new Vector2(went.X, went.Z).Length();
                         down += Match.TickSeconds;
                     }

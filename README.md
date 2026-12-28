@@ -84,3 +84,5 @@ Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
 
 ## Credits
 Player bodies start from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, which is public domain (CC0). Outfits, hair, textures and everything else were made for this game.
+
+How the players walk and run comes from recordings of real people. The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/). The database was created with funding from NSF EIA-0196217. `Tools/Motion/steps.py` turns it into `Core/Strides.cs`.

@@ -81,7 +81,9 @@ namespace Volleyball.Core
         /// <summary>The part of the time each foot is on the sand.</summary>
         public float Contact { get; private set; } = 0.6f;
         /// <summary>How much of a step on the sand is in front of the body. Runners land nearly under themselves.</summary>
-        float Front => 0.5f - 0.13f * Running;
+        float Front => 0.5f - 0.07f * Natural - 0.14f * Running;
+        /// <summary>How much of the step comes from recordings of real people: 1 going forwards, 0 sideways and backwards.</summary>
+        public float Natural { get; private set; }
         bool going;
 
         /// <summary>Takes over the feet from another movement, from where they are now.</summary>
@@ -120,6 +122,7 @@ namespace Volleyball.Core
             rate = Math.Max(rate, across * across * speed / (0.85f * size));
             if (ahead < 0) rate *= 1 - 0.25f * ahead;
             Rate = Math.Min(rate, 2.9f);
+            Natural += (Ease((ahead - 0.45f) / 0.4f) - Natural) * (1 - MathF.Exp(-12 * dt));
             Contact = 0.63f - 0.27f * Running - 0.05f * Math.Clamp((speed - 4) / 2, 0, 1);
             float half = 0.5f - 0.13f * across * across * Math.Min(1, speed);
             // The foot on the side the player is going to leads.
@@ -161,7 +164,8 @@ namespace Volleyball.Core
                 {
                     foot.Height *= MathF.Exp(-30 * dt);
                     // The heel comes up as the body gets ahead of the foot, however that came about.
-                    float t = phase / Contact, want = going ? peak * Ease((t - 0.45f) / 0.55f) : 0;
+                    float t = phase / Contact, want = 0;
+                    if (going) want = Mix(peak * Ease((t - 0.45f) / 0.55f), Strides.Roll.At(t, Running));
                     foot.Pitch += (want - foot.Pitch) * (1 - MathF.Exp(-(going ? 40 : 14) * dt));
                     return;
                 }
@@ -171,22 +175,30 @@ namespace Volleyball.Core
                 foot.Swing = Math.Min(u, 1);
                 float left = (1 - foot.Swing) * seconds;
                 Vector2 to = home + velocity * (left + (going ? Contact / Rate * Front : 0));
-                float moved = Ease(foot.Swing);
-                foot.At = Vector2.Lerp(foot.From, to, moved);
+                float moved = Ease(foot.Swing), real = stepping ? Natural : 0;
+                foot.At = Vector2.Lerp(foot.From, to, moved + (Strides.Along.At(foot.Swing, Running) - moved) * real);
                 foot.Yaw = foot.FromYaw + MathF.IEEERemainder(yaw - foot.FromYaw, 2 * MathF.PI) * moved;
 
                 float far = Math.Min(1, Vector2.Distance(foot.From, to) / 0.5f);
                 float lift = size * (stepping ? (0.07f + 0.17f * Running * Math.Max(0.5f, ahead)) * style.KneeLift : 0.03f + 0.05f * far);
                 // Highest early on, as the heel comes up behind.
                 float arc = MathF.Sin(MathF.PI * MathF.Pow(foot.Swing, 0.8f));
-                foot.Height = foot.FromHeight * (1 - moved) + lift * arc;
+                float higher = size * style.KneeLift * Strides.Lift.At(foot.Swing, Running);
+                foot.Height = foot.FromHeight * (1 - moved) + lift * arc + (higher - lift * arc) * real;
                 foot.Pitch = foot.FromPitch * (1 - Ease(foot.Swing / 0.7f)) + 0.35f * Running * arc * (1 - foot.Swing) - (stepping ? strike * Ease((foot.Swing - 0.55f) / 0.4f) : 0);
+                if (real > 0)
+                {
+                    float tipped = Strides.Pitch.At(foot.Swing, Running) + (foot.FromPitch - Strides.Pitch.At(0, Running)) * (1 - Ease(foot.Swing / 0.5f));
+                    foot.Pitch += (tipped - foot.Pitch) * real;
+                }
                 if (foot.Swing < 1) return;
                 foot.Swing = -1;
                 foot.Quick = false;
                 foot.Height = 0;
             }
         }
+
+        float Mix(float made, float recorded) => made + (recorded - made) * Natural;
 
         static void Lift(Foot foot, bool quick)
         {
