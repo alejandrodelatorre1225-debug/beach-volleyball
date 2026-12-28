@@ -22,6 +22,7 @@ namespace Volleyball.Core
         CameraAngle angle;
         float x, z = Farthest;
         float sideX = SideFarthest, sideZ;
+        float up;           // looks up a little after a ball that goes very high
 
         public MatchCamera() => Place();
 
@@ -46,6 +47,8 @@ namespace Volleyball.Core
         {
             FollowFromSide(match, dt);
             FollowFromBehind(match, dt);
+            float high = match.Phase == Phase.Rally ? Math.Clamp(match.Ball.Position.Y - 6.5f, 0, 6) * 0.35f : 0;
+            up += (high - up) * (1 - MathF.Exp(-3 * dt));
             Place();
         }
 
@@ -96,7 +99,7 @@ namespace Volleyball.Core
             // Start backing up as soon as blue wins the point, because blue serves next.
             bool serving = match.Phase == Phase.Serving ? match.ServingTeam == 0 : match.Phase == Phase.PointOver && match.PointWinner == 0;
             float want = Math.Clamp(Math.Min(back - Behind, Nearest - (top - 6.2f)), Farthest, Nearest);
-            if (serving) want = Farthest;
+            if (serving) want = Farthest - (match.Phase == Phase.Serving && match.Server.Serve == ServeKind.Jump ? 0.9f : 0);
             // Back away quickly so nothing is missed, and come in gently.
             z += (want - z) * (1 - MathF.Exp(-(want < z ? 4f : 1.2f) * dt));
         }
@@ -106,12 +109,12 @@ namespace Volleyball.Core
             if (angle == CameraAngle.Side)
             {
                 Position = new Vector3(sideX, SideHeight + (sideX - SideNearest) * 0.15f, sideZ);
-                LookAt = new Vector3(0, 2.3f, sideZ);
+                LookAt = new Vector3(0, 2.3f + up, sideZ);
                 return;
             }
             float close = (z - Farthest) / (Nearest - Farthest);
             Position = new Vector3(x, 6.2f - 0.9f * close, z);
-            LookAt = new Vector3(x * 0.7f, 1.3f + 0.4f * close, -0.5f);
+            LookAt = new Vector3(x * 0.7f, 1.3f + 0.4f * close + up, -0.5f);
         }
     }
 }

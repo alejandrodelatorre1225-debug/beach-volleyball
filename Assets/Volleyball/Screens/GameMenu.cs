@@ -66,6 +66,7 @@ namespace Volleyball.Screens
             Builder.Career = Career;
             MakeTiles();
             Builder.Done += FinishBuilding;
+            Builder.Dropped += LeaveBuilder;
             Builder.Deleted += DeleteBuilt;
         }
 
@@ -154,7 +155,8 @@ namespace Volleyball.Screens
                     ChooseResult(result.Labels[result.Selected]);
                     break;
                 case MenuPage.MyPlayers:
-                    Build(mine.Selected < Roster.Custom.Count ? Roster.Custom[mine.Selected] : BuilderScreen.Fresh(random));
+                    if (mine.Selected < Roster.Custom.Count) Build(Roster.Custom[mine.Selected]);
+                    else Build(BuilderScreen.Fresh(random), true);
                     break;
                 case MenuPage.Builder: Builder.Confirm(mouse); break;
                 case MenuPage.Sound: sound.Confirm(mouse); break;
@@ -237,11 +239,33 @@ namespace Volleyball.Screens
 
         // ---------------------------------------------------------------- built players
 
-        /// <summary>Opens the builder for a new player or one from the list.</summary>
-        public void Build(CustomPlayer player)
+        /// <summary>Opens the builder.</summary>
+        /// <param name="made">True for a new player, who is only kept if they're saved.</param>
+        public void Build(CustomPlayer player, bool made = false)
         {
             Page = MenuPage.Builder;
-            Builder.Open(player);
+            Builder.Open(player, made);
+        }
+
+        /// <summary>Back without saving. The builder has put the player back to how they were.</summary>
+        void LeaveBuilder()
+        {
+            if (Builder.Player != Career.Player)
+            {
+                Page = MenuPage.MyPlayers;
+                return;
+            }
+            // A career starts when its player is saved.
+            if (Builder.New) ForgetCareer();
+            OpenCareer();
+        }
+
+        void ForgetCareer()
+        {
+            Career.Reset();
+            Roster.Career = null;
+            Roster.Refresh();
+            ListPlayers();
         }
 
         void FinishBuilding()

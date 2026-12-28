@@ -5,6 +5,8 @@ the player's own accent colour goes.
 """
 import numpy as np
 
+from scipy.spatial import cKDTree
+
 from build_players import around_head, cap_line, grid, noise, outwards, step, tube
 
 ACCENT = 9.0
@@ -22,10 +24,19 @@ def pick(rules, which):
 class Head:
     def __init__(self, body):
         self.ring, self.middle = around_head(body, cap_line, 0.3)
-        self.top = body.p[body.base[:, 1] > 6.9][:, 1].max()
+        skull = body.p[body.base[:, 1] > 6.9]
+        self.skin = skull
+        self.top, self.crown = skull[:, 1].max(), skull[skull[:, 1].argmax(), 2]
         t = np.linspace(0, 2 * np.pi, 64, endpoint=False)
         self.low = self.ring(t, 0.0)[:, 1].mean()
         self.centre = np.array([0, self.top - 0.02, self.middle])
+
+    def above(self, x, z):
+        """How high the skin is over these spots."""
+        upper = self.skin[self.skin[:, 1] > self.low]
+        far, near = cKDTree(upper[:, [0, 2]]).query(np.stack([x, z], 1), k=6)
+        pull = 1 / (far + 0.001) ** 2
+        return (upper[near, 1] * pull).sum(1) / pull.sum(1)
 
     def dome(self, gap=0.014, crown=0.018, sides=64, rows=17, round_=2.1):
         t = np.arange(sides) / sides * 2 * np.pi
@@ -68,12 +79,20 @@ def slab(outline, thick, across):
 
 
 def party(head, face):
-    foot = np.array([0, head.top - 0.016, head.middle + 0.004])
-    lean = np.array([0.13, 1.0, -0.10])
+    # On the top of the head, a little to one side.
+    foot = np.array([0.006, head.top - 0.012, head.crown - 0.004])
+    lean = np.array([0.10, 1.0, -0.06])
     lean /= np.linalg.norm(lean)
-    high, wide = 0.19, 0.064
+    high, wide = 0.180, 0.064
     path = [foot + lean * high * k for k in np.linspace(0, 1, 15)]
     p, tris = tube(path, [wide * (1 - k) + 0.002 for k in np.linspace(0, 1, 15)], 36)
+
+    # The rim follows the head, so it sits on the hair all the way round.
+    sides = len(p) // 15
+    rim = p[:sides]
+    drop = head.above(rim[:, 0], rim[:, 2]) + 0.004 - rim[:, 1]
+    for ring in range(15):
+        p[ring * sides:(ring + 1) * sides, 1] += drop * (1 - ring / 14) ** 2
 
     def stripes(q):
         d = q - foot
@@ -81,11 +100,11 @@ def party(head, face):
         side = np.cross(lean, [0, 0, 1.0])
         side /= np.linalg.norm(side)
         a = np.arctan2(d @ np.cross(lean, side), d @ side) / (2 * np.pi)
-        turn = (a * 2 + up / 0.055) % 1
-        white = (np.abs(turn - 0.5) < 0.24) & (up < 0.165)
+        turn = (a * 2 + up / 0.04) % 1
+        white = (np.abs(turn - 0.5) < 0.24) & (up < high * 0.87)
         return np.where(white[:, None], [0.95, 0.94, 0.90, 0.25], [1, 1, 1, ACCENT])
-    pom, faces = ball(foot + lean * (high + 0.008), 0.021, 11, 20)
-    pom += (pom - (foot + lean * (high + 0.008))) * 9 * noise(pom, 300)[:, None] * 0.012
+    pom, faces = ball(foot + lean * (high + 0.006), 0.014, 11, 20)
+    pom += (pom - (foot + lean * (high + 0.006))) * 9 * noise(pom, 300)[:, None] * 0.012
     return [(p, outwards(p, tris, foot + lean * high * 0.4), stripes), (pom, faces, plain((0.98, 0.80, 0.16)))]
 
 

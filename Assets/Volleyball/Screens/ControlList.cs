@@ -58,6 +58,7 @@ namespace Volleyball.Screens
                 Rows = new[]
                 {
                     new ControlRow("Serve or hard hit", "Release in the green", "Hold [K]", "Hold [X]", "Hold [Square]", "Hold [Hit]"),
+                    new ControlRow("Pick a serve", "Before you serve: standing, jump, sky", "[J]", "[A]", "[Cross]", "[Pass]"),
                     new ControlRow("Roll shot", "Over the block and deep", "Hold [L]", "Hold [B]", "Hold [Circle]", "Hold [Soft]"),
                     new ControlRow("Cut shot", "Roll shot while aiming at a sideline", "Hold [L]", "Hold [B]", "Hold [Circle]", "Hold [Soft]"),
                     new ControlRow("Poke", "Short, and needs no timing", "Tap [L]", "Tap [B]", "Tap [Circle]", "Tap [Soft]"),

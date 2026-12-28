@@ -95,7 +95,15 @@ static class Poses
         var frames = new System.Collections.Generic.List<(System.Numerics.Vector3[], System.Numerics.Quaternion[], System.Numerics.Vector3, System.Numerics.Vector3)>();
         System.Numerics.Vector2 facing = default;
         int touched = -1, tick = 0;
-        match.Touched += e => { if (touched < 0 && e.Player == p && e.Touch == kind && e.Move != "Dive" && tick > 600 && skip-- == 0) touched = tick; };
+        // "Block" is the player waiting at the net, up to the other team's hit.
+        if (kind == Touch.Block)
+        {
+            ai[0].AtNet = true;
+            ai[1].AtNet = false;
+            match.Touched += e => { if (touched < 0 && e.Player.Team == 1 && e.Touch == Touch.Spike && tick > 600 && skip-- == 0) touched = tick; };
+        }
+        if (System.Environment.GetEnvironmentVariable("SERVE") is string wanted) ai[0].OnlyServe = System.Enum.Parse<ServeKind>(wanted);
+        if (kind != Touch.Block) match.Touched += e => { if (touched < 0 && e.Player == p && e.Touch == kind && e.Move != "Dive" && tick > 600 && skip-- == 0) touched = tick; };
         for (; touched < 0 || tick < touched + to * 0.12f + 2; tick++)
         {
             for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();

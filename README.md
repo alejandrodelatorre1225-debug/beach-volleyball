@@ -36,6 +36,7 @@ The pause screen shows these for whichever controller you're using.
 |---|---|---|---|---|
 | Move and aim | WASD | Left stick | Left stick | Left thumb |
 | Pass or set (press in the green) | J | A | Cross | Pass |
+| Pick a serve: standing, jump or skyball (before serving) | J | A | Cross | Pass |
 | Serve or hard hit (hold, release in the green) | K | X | Square | Hit |
 | Roll shot (hold, release in the green) | L | B | Circle | Soft |
 | Cut shot (same, aiming left or right) | L + A/D | B + stick | Circle + stick | Soft + thumb |
@@ -67,7 +68,7 @@ The pause screen shows these for whichever controller you're using.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
 - **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
 - **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
-- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, `-career` for the menu and the career, or `-sound` to record what the game sounds like. Tests are silent.
+- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, `-career` for the menu and the career, `-moves` for builds, serves and blockers, or `-sound` to record what the game sounds like. Tests are silent.
 - **Everything around the court is grown, not downloaded.** Palms, oaks and jungle trees come from a few rules, and a custom shader adds wind, sunlight through the leaves, footprints and waves.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 

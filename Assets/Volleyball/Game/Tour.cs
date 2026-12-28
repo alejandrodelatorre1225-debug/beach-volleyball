@@ -24,6 +24,7 @@ namespace Volleyball.Game
         }
 
         Mood tourMood = Mood.Relaxed;   // how the player on show feels
+        bool closing;     // the window was closed with a player not saved yet
         bool touring;     // the mouse and controllers do nothing during a tour
 
         IEnumerator Tour(string folder)
@@ -40,6 +41,12 @@ namespace Volleyball.Game
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-places") >= 0)
             {
                 yield return Places(folder, report);
+                Application.Quit();
+                yield break;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-moves") >= 0)
+            {
+                yield return Moves(folder, report);
                 Application.Quit();
                 yield break;
             }
@@ -100,6 +107,10 @@ namespace Volleyball.Game
                 slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
                 report.AppendLine($"Redrawing a built player: {(Time.realtimeSinceStartup - before) * 1000:0} ms, slowest frame {slowest * 1000:0} ms");
                 menu.Back();
+                screen.Show(menu);
+                yield return null;
+                if (i == 0) yield return Picture(folder, "builder-question");
+                menu.Confirm(-1, "Tour");
             }
             screen.Show(menu);
             yield return new WaitForSeconds(0.5f);
@@ -212,6 +223,89 @@ namespace Volleyball.Game
             }
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();
+        }
+
+        /// <summary>Every build and head shape in the builder, the question it asks, each serve from both views, and blockers waiting at the net.</summary>
+        IEnumerator Moves(string folder, StringBuilder report)
+        {
+            CustomPlayer star = TourPlayers()[1];
+            (star.Head, star.HeightCm) = (HeadStyle.PartyHat, 200);
+            menu.Build(star, true);
+            menu.Move(-1);
+            menu.Side(1);
+            foreach (bool woman in new[] { false, true })
+                foreach (int build in new[] { -5, 0, 3, 5 })
+                {
+                    (star.Woman, star.Build) = (woman, build);
+                    screen.Show(menu);
+                    yield return new WaitForSeconds(1.2f);
+                    yield return Picture(folder, $"build-{(woman ? "woman" : "man")}-{build + 5}");
+                }
+            menu.Side(1);
+            (star.Woman, star.Build, star.Head, star.Hair) = (false, 0, HeadStyle.Nothing, HairStyle.Buzz);
+            foreach (HeadShape shape in Enum.GetValues(typeof(HeadShape)))
+            {
+                star.HeadShape = shape;
+                screen.Show(menu);
+                yield return new WaitForSeconds(1.2f);
+                yield return Picture(folder, "head-" + shape);
+            }
+            menu.Back();
+            screen.Show(menu);
+            yield return Picture(folder, "question");
+            menu.Move(1);
+            menu.Confirm(-1, "Tour");
+            report.AppendLine($"Not saving forgets the player: {!Roster.Custom.Contains(star)}, back at {menu.Page}");
+
+            foreach (CameraAngle angle in new[] { CameraAngle.Behind, CameraAngle.Side })
+                foreach (ServeKind serve in Enum.GetValues(typeof(ServeKind)))
+                {
+                    StartMatch(new MatchSetup { Picks = new[] { 3, 1, 5, 4 }, Points = 21 });
+                    matchCamera.Angle = angle;
+                    for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 1, OnlyServe = serve });
+                    string name = $"serve-{angle}-{serve}-";
+                    yield return new WaitForSeconds(0.9f);
+                    yield return Picture(folder, name + "00");
+                    while (match.Server.Pose != Core.Pose.ServeLoad && match.Phase == Phase.Serving) yield return null;
+                    for (int i = 1; i < (serve == ServeKind.Sky ? 16 : 11); i++)
+                    {
+                        yield return new WaitForSeconds(i > 8 ? 0.4f : 0.12f);
+                        yield return Picture(folder, name + i.ToString("00"));
+                    }
+                }
+
+            var second = new GameObject("Close camera").AddComponent<Camera>();
+            second.CopyFrom(view);
+            second.depth = view.depth + 1;
+            for (int shot = 0; shot < 6; shot++)
+            {
+                second.enabled = false;
+                Player who = null;
+                float until = Time.time + 40;
+                while (who == null && Time.time < until)
+                {
+                    foreach (Player p in match.Players) if (p.Guarding && match.Phase == Phase.Rally && p.GuardLoad > 0.2f) who = p;
+                    yield return null;
+                }
+                if (who == null) break;
+                second.enabled = true;
+                for (int k = 0; k < 5; k++)
+                {
+                    float end = Time.time + 0.12f;
+                    do
+                    {
+                        float net = -Court.Side(who.Team);
+                        Vector3 at = views[who.Id].Hips + Vector3.up * 0.5f;
+                        second.fieldOfView = 34;
+                        second.transform.position = at + new Vector3(shot % 2 == 0 ? 3.6f : -3.6f, 0.4f, net * 2.2f);
+                        second.transform.LookAt(at);
+                        yield return null;
+                    } while (Time.time < end);
+                    yield return Picture(folder, $"blocker-{shot}-{k}");
+                }
+                yield return new WaitForSeconds(1);
+            }
+            File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
         }
 
         /// <summary>Films faces from close by and running players from beside them, with the original players and then built ones.</summary>
@@ -335,6 +429,7 @@ namespace Volleyball.Game
             }
             shownTurn = 0;
             menu.Back();
+            menu.Confirm(-1, "Tour");
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
 
             // The last level, and clean pictures of two courts for the menu's own tiles.

@@ -24,19 +24,25 @@ namespace Volleyball.Core
         /// <summary>The first two follow the team, so they change between blue and red.</summary>
         public static readonly string[] Shorts = { "Dark", "Team color", "Black", "White", "Gray", "Sand", "Accent" };
 
-        /// <summary>How much of each shape in the model makes each face. The order matches SHAPES in Tools/Players/build_parts.py, after slim and strong.</summary>
+        /// <summary>What makes each face: African, Asian and European features, a big nose, sharp features and soft ones.</summary>
         public static readonly float[][] Faces =
         {
             new[] { 0f, 0f, 0.8f, 0f, 0f, 0f },
-            new[] { 0f, 0f, 0.7f, 0.9f, 0f, 0.3f },
-            new[] { 0f, 0.9f, 0f, 0f, 0.3f, 0f },
-            new[] { 0f, 0.8f, 0f, 0.8f, 0f, 0.2f },
+            new[] { 0f, 0f, 0.7f, 0.3f, 0.6f, 0f },
+            new[] { 0f, 0.9f, 0f, 0f, 0f, 0f },
+            new[] { 0f, 0.8f, 0f, 0.2f, 0f, 0.6f },
             new[] { 0.9f, 0f, 0f, 0f, 0f, 0f },
-            new[] { 0.9f, 0f, 0f, 0.9f, 0f, 0f },
-            new[] { 0.6f, 0f, 0f, 0f, 0.9f, 0f },
-            new[] { 0f, 0f, 0.6f, 0f, 0.9f, 0.4f },
-            new[] { 0f, 0f, 0f, 0.4f, 0f, 0f },
+            new[] { 0.8f, 0f, 0f, 0f, 0.7f, 0f },
+            new[] { 0.6f, 0f, 0f, 0f, 0f, 0.7f },
+            new[] { 0f, 0f, 0.6f, 0.5f, 0f, 0.3f },
+            new[] { 0f, 0f, 0f, 0f, 0f, 0f },
             new[] { 0f, 0.3f, 0.3f, 0f, 0.8f, 0f },
+        };
+
+        /// <summary>Faces used to come with a head shape of their own. Players saved back then keep it.</summary>
+        public static readonly HeadShape[] OldHeads =
+        {
+            HeadShape.Classic, HeadShape.Square, HeadShape.Classic, HeadShape.Square, HeadShape.Classic, HeadShape.Square, HeadShape.Oval, HeadShape.Oval, HeadShape.Classic, HeadShape.Oval
         };
 
         static Vector3 Color(string hex)

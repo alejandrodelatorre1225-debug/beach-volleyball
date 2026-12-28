@@ -47,6 +47,8 @@ namespace Volleyball.Game
 
             DrawScore(unit);
             foreach (HumanTeam person in people) DrawMeter(unit, person);
+            DrawServes(unit, device);
+            DrawHighBall(unit);
             DrawGrade(unit);
 
             // A short reminder at the start of a match, then the screen stays clear.
@@ -99,7 +101,7 @@ namespace Volleyball.Game
             {
                 fill = match.ServeMeter / 1.1f;
                 sweet = Match.ServeSweetSpot / 1.1f;
-                window = Timing.PerfectWindow * 0.7f * PlayerStats.WindowScale(p.Stats.Accuracy) / Match.ServeMeterSeconds / 1.1f;
+                window = Timing.PerfectWindow * Match.ServeWindow(p) / Match.MeterSeconds(p.Serve) / 1.1f;
             }
             else if (match.CanTouch(p) && match.BallComingTo(p.Team))
             {
@@ -125,6 +127,57 @@ namespace Volleyball.Game
             Fill(new Rect(bar.x, bar.yMax - bar.height * fill, bar.width, bar.height * fill), green ? Color.white : new Color(1f, 0.75f, 0.2f));
             Fill(new Rect(bar.x - 4 * unit, bar.yMax - bar.height * (sweet + window), bar.width + 8 * unit, bar.height * window * 2),
                 new Color(0.2f, 0.95f, 0.35f, 0.85f));
+        }
+
+        /// <summary>The three serves, while the person whose turn it is can still pick one.</summary>
+        void DrawServes(float unit, Device device)
+        {
+            Player server = match.Server;
+            if (match.Phase != Phase.Serving || server.Pose != Pose.ServeReady) return;
+            bool mine = false;
+            foreach (HumanTeam person in people) mine |= person.Active == server;
+            if (!mine) return;
+
+            string[] names = { "Standing", "Jump serve", "Skyball" };
+            float gap = 8 * unit, height = 32 * unit, top = 102 * unit, all = -gap;
+            var widths = new float[3];
+            for (int i = 0; i < 3; i++) all += (widths[i] = WidthOf(names[i], label) + 30 * unit) + gap;
+            float x = (Screen.width - all) / 2;
+            string locked = null;
+            for (int i = 0; i < 3; i++)
+            {
+                var serve = (ServeKind)i;
+                bool can = server.Stats.Can(serve), on = server.Serve == serve;
+                var pill = new Rect(x, top, widths[i], height);
+                Fill(pill, on ? new Color(1f, 0.79f, 0.2f, 0.95f) : new Color(0.04f, 0.07f, 0.13f, 0.8f));
+                if (on)
+                {
+                    label.normal.textColor = new Color(0.04f, 0.07f, 0.13f);
+                    GUI.Label(pill, names[i], label);
+                }
+                else Shadowed(pill, names[i], label, can ? Color.white : new Color(1, 1, 1, 0.35f));
+                if (!can)
+                    locked = (locked == null ? "" : locked + "     ") + (serve == ServeKind.Jump ? $"Jump serve needs {PlayerStats.JumpServeNeeds} jump" : $"Skyball needs {PlayerStats.SkyServeNeeds} hit accuracy");
+                x += widths[i] + gap;
+            }
+            string button = device == Device.Keyboard ? "J" : device == Device.Xbox ? "A" : device == Device.PlayStation ? "Cross" : "Pass";
+            string help = server.Stats.Can(ServeKind.Jump) || server.Stats.Can(ServeKind.Sky) ? button + " picks the serve" : null;
+            if (locked != null) help = help == null ? locked : help + "     " + locked;
+            hint.alignment = TextAnchor.MiddleCenter;
+            Shadowed(new Rect(0, top + height + 4 * unit, Screen.width, 26 * unit), help, hint, Color.white);
+            hint.alignment = TextAnchor.MiddleLeft;
+        }
+
+        /// <summary>An arrow at the top of the screen while the ball is too high to see.</summary>
+        void DrawHighBall(float unit)
+        {
+            if (match.Phase != Phase.Rally) return;
+            var ball = match.Ball.Position;
+            Vector3 at = camera.WorldToScreenPoint(new Vector3(ball.X, ball.Y, ball.Z));
+            if (at.z < 0 || at.y < Screen.height + 6 * unit) return;
+            float x = Mathf.Clamp(at.x, 60 * unit, Screen.width - 60 * unit), top = 104 * unit;
+            for (int i = 0; i < 12; i++) Fill(new Rect(x - (i + 1) * unit, top + i * 1.4f * unit, (i + 1) * 2 * unit, 1.6f * unit), GameColors.FirstPerson);
+            Shadowed(new Rect(x - 60 * unit, top + 18 * unit, 120 * unit, 26 * unit), $"{ball.Y:0} m", label, Color.white);
         }
 
         void DrawGrade(float unit)

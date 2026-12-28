@@ -23,8 +23,12 @@ namespace Volleyball.Core
         bool quickSet;
         bool attackPlan;
         float serveWait;
+        ServeKind serve;
         float blockGuess;
         bool fooledByQuickSet;
+
+        /// <summary>Set this to always use one serve, if the player can.</summary>
+        public ServeKind? OnlyServe;
 
         /// <summary>Set this to choose who plays at the net on defense. Left empty, the better blocker does.</summary>
         public bool? AtNet;
@@ -157,10 +161,16 @@ namespace Volleyball.Core
             {
                 timingError = Gaussian() * (0.02f + 0.08f * (1 - Skill));
                 aim = new Vector2(Range(-0.8f, 0.8f), Range(-0.2f, 0.7f));
+                // Sharp players go for more, but not every time.
+                double pick = random.NextDouble();
+                serve = Skill > 0.5f && pick < 0.45 && me.Stats.Can(ServeKind.Jump) ? ServeKind.Jump
+                    : Skill > 0.5f && pick > 0.9 && me.Stats.Can(ServeKind.Sky) ? ServeKind.Sky : ServeKind.Standing;
+                if (OnlyServe.HasValue && me.Stats.Can(OnlyServe.Value)) serve = OnlyServe.Value;
             }
+            input.PassPressed = me.Pose == Pose.ServeReady && me.Serve != serve;
             serveWait += Match.TickSeconds;
             input.Aim = aim;
-            float releaseAt = Match.ServeSweetSpot + timingError / Match.ServeMeterSeconds;
+            float releaseAt = Match.ServeSweetSpot + timingError / Match.MeterSeconds(me.Serve);
             input.AttackHeld = serveWait > 1f && match.ServeMeter < releaseAt;
             return input;
         }

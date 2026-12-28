@@ -27,6 +27,8 @@ namespace Volleyball.Screens
         public Device Device { get; private set; }
         public bool OnePlayer, FullScreen, SideCamera;
         public string Score = "";
+        /// <summary>The person's own character in a career, who is the one they play when they play as one.</summary>
+        public string OwnName;
 
         /// <param name="canSwitch">True when one person plays both teammates, so they can choose to stay as one.</param>
         public void Open(Device device, bool canSwitch = true)
@@ -101,7 +103,7 @@ namespace Volleyball.Screens
                 case PauseChoice.Window: return Look.WindowLabel(FullScreen);
                 case PauseChoice.Sound: return "Sound";
                 case PauseChoice.Leave: return "Leave match";
-                default: return OnePlayer ? "Playing: one player" : "Playing: both players";
+                default: return OnePlayer ? OwnName != null ? "Playing: only " + OwnName : "Playing: one player" : "Playing: both players";
             }
         }
     }
@@ -137,7 +139,7 @@ namespace Volleyball.Screens
                 surface.Text(Tabs[i], TabX(i), ListTop + 28, TabWidth, 52, 24, true, Align.Center, open ? Look.Dark : Soft);
             }
 
-            const float rowHeight = 51, titleHeight = 40, groupGap = 14;
+            const float rowHeight = 47, titleHeight = 39, groupGap = 14;
             float y = ListTop + 100;
             foreach (ControlGroup group in ControlList.Groups)
             {

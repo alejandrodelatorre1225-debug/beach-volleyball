@@ -142,8 +142,27 @@ static class MenuTests
         while (builder.Player.FirstName.Length > 0) builder.Erase();
         foreach (char c in "Pat the greatest") builder.Type(c);
         builder.StopTyping();
+        // Leaving asks first. Backing out of the question keeps building, and not saving forgets the player.
         menu.Back();
+        bool asked = builder.Asking && menu.Page == MenuPage.Builder && saves == 0 && Roster.Custom.Count == 0;
+        menu.Back();
+        asked &= !builder.Asking && menu.Page == MenuPage.Builder;
+        menu.Back(); menu.Confirm(0, "");
+        asked &= menu.Page == MenuPage.MyPlayers && saves == 1;
         bool listed = menu.Page == MenuPage.MyPlayers && menu.Shown.ShortName == "Pat the gre" && Roster.Players.Length == 7;
+        CustomPlayer pat = builder.Player;
+        string text = pat.Save();
+        menu.Confirm(0, ""); menu.Back();
+        asked &= menu.Page == MenuPage.MyPlayers && saves == 1;           // nothing changed, so nothing to ask
+        menu.Confirm(0, ""); menu.Move(1); menu.Side(-1); menu.Back(); menu.Move(1);
+        asked &= pat.Save() != text;
+        menu.Confirm(0, "");
+        asked &= pat.Save() == text && saves == 1 && menu.Page == MenuPage.MyPlayers;
+        menu.Move(1); menu.Confirm(0, ""); menu.Back(); menu.Move(1); menu.Confirm(0, "");
+        asked &= Roster.Custom.Count == 1 && saves == 1 && menu.Page == MenuPage.MyPlayers;
+        menu.Move(-1); menu.Confirm(0, ""); menu.Move(1); menu.Side(-1); menu.Move(-3); menu.Confirm(0, "");
+        asked &= !builder.Asking && saves == 2 && menu.Page == MenuPage.MyPlayers;       // the save button, last on the page
+        check(asked, "leaving the builder asks before saving, and only when something changed");
         menu.OpenTitle(); menu.PlaySolo();
         MatchSetup used = null;
         menu.Started += s => used = s;
@@ -154,7 +173,7 @@ static class MenuTests
         menu.Move(-1); menu.Side(-1); menu.Move(-1); menu.Confirm(0, "");
         bool asks = Roster.Custom.Count == 1;
         menu.Confirm(0, "");
-        check(lowered && listed && plays && saves == 1, "a player can be built, named and used in a match");
+        check(lowered && listed && plays && saves == 2, "a player can be built, named and used in a match");
         check(asks && removes == 1 && Roster.Players.Length == 6 && menu.Setup.Picks.Distinct().Count() == 4 && menu.Setup.Picks.All(p => p >= 0 && p < 6),
             "deleting asks twice, and matches pick somebody else");
     }
@@ -206,6 +225,11 @@ static class MenuTests
         menu.CareerChanged += () => saves++;
         menu.Side(1); menu.Confirm(0, ""); menu.Confirm(0, "");
         bool built = menu.Page == MenuPage.Builder && menu.Builder.Player.Limit == 75;
+        // Not saving a new career's player means no career.
+        menu.Back(); menu.Move(1); menu.Confirm(0, "");
+        built &= menu.Page == MenuPage.CareerStart && menu.Career.Player == null && saves == 0;
+        menu.Confirm(0, ""); menu.Back(); menu.Confirm(0, "");
+        built &= menu.Page == MenuPage.Career && menu.Career.Player != null && saves == 1;
         System.Collections.Generic.HashSet<HeadStyle> Hats()
         {
             menu.Build(menu.Career.Player);
@@ -214,6 +238,7 @@ static class MenuTests
             var seen = new System.Collections.Generic.HashSet<HeadStyle>();
             for (int i = 0; i < 12; i++) { menu.Side(1); seen.Add(menu.Builder.Player.Head); }
             menu.Back();
+            if (menu.Builder.Asking) menu.Confirm(0, "");
             return seen;
         }
         int hats = Hats().Count;
@@ -277,6 +302,14 @@ static class MenuTests
         first.Apply(new PadState { Stick = new System.Numerics.Vector2(1, 0), SwitchPressed = true, ModePressed = true }, inputs);
         second.Apply(new PadState { Stick = new System.Numerics.Vector2(-1, 0) }, inputs);
         bool own = first.Active == match.Players[0] && second.Active == match.Players[1] && inputs[0].Move.X > .5f && inputs[1].Move.X < -.5f;
+        // In a career, staying as one player always means the person's own character.
+        var star = new HumanTeam(match, 0, 4) { Own = match.Players[0] };
+        star.Apply(new PadState { SwitchPressed = true }, inputs);
+        own &= star.Active == match.Players[1];
+        star.Apply(new PadState { ModePressed = true }, inputs);
+        own &= star.Active == match.Players[0] && star.TeammatePlays;
+        star.Apply(new PadState { SwitchPressed = true }, inputs);
+        own &= star.Active == match.Players[0];
         var far = new HumanTeam(match, 1, 3);
         far.Apply(new PadState { Stick = new System.Numerics.Vector2(0, -1) }, inputs);
         check(own && inputs[far.Active.Id].Aim.Y > .5f && inputs[far.Active.Id].Move.Y < -.5f, "friends control the right players, on one team or against each other");
@@ -340,6 +373,7 @@ static class MenuTests
             foreach (int at in beaten == 3 ? new[] { 0, 1, 9 } : new[] { 0 })
                 yield return ($"career-{beaten}-{at}", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Open(MenuPage.Career); if (at > 0) { m.Side(1); m.Move(at == 1 ? 2 : 1); if (at == 1) m.Move(1); } }));
             if (beaten == 3) yield return ("title-career", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Side(1); }));
+            if (beaten == 3) yield return ("builder-question", new GameMenu().Tap(m => { m.Build(made[0], true); m.Back(); }));
             if (beaten == 3) yield return ("builder-career", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Build(m.Career.Player); m.Move(-1); for (int i = 0; i < 3; i++) m.Side(1); m.Move(2); }));
         }
         Roster.Custom.Clear();

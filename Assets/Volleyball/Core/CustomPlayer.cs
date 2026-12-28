@@ -9,6 +9,7 @@ namespace Volleyball.Core
     public enum ShirtStyle { Tank, TShirt, LongSleeve }
     public enum ShortsStyle { Short, Long }
     public enum HairStyle { Bald, Buzz, Short, Swept, Curly, Afro, Mohawk, Ponytail, Bun }
+    public enum HeadShape { Classic, Oval, Round, Square, Long, Heart, Diamond }
     public enum BeardStyle { None, Stubble, Beard }
     public enum HeadStyle { Nothing, Headband, Cap, BackwardsCap, PartyHat, Propeller, ChefHat, Shark, Viking, Crown }
     public enum ShirtPattern { Plain, SidePanels, Stripes, Sash, ChestBand, Fade, Halves, Tiger, Checks, Leopard, Lightning, Lava }
@@ -22,6 +23,8 @@ namespace Volleyball.Core
         public const int Lowest = 40, Pool = 520;
         public const int ShortestCm = 170, TallestCm = 211;
         public const int RatingCount = 8;
+        /// <summary>The build with the most muscle, and the heaviest one.</summary>
+        public const int Strongest = 3, MostBuild = 5;
 
         public string Id = "custom-" + Guid.NewGuid().ToString("N").Substring(0, 8);
         public string FirstName = "New", LastName = "Player";
@@ -29,9 +32,10 @@ namespace Volleyball.Core
         public int HeightCm = 190;
         /// <summary>The kind of player they started from, a place in Types.</summary>
         public int Kind = 4;
-        /// <summary>From -5 (slim) to 5 (strong).</summary>
+        /// <summary>From -5 (slim) through 0 (athletic) and 3 (strong) to 5 (bulky).</summary>
         public int Build;
         public int Face, Skin = 3, Eyes, HairColor = 1;
+        public HeadShape HeadShape;
         public HairStyle Hair = HairStyle.Short;
         public BeardStyle Beard;
         public ShirtStyle Shirt;
@@ -120,7 +124,7 @@ namespace Volleyball.Core
         public void FitBody()
         {
             HeightCm = Math.Clamp(HeightCm, ShortestCm, TallestCm);
-            Build = Math.Clamp(Build, -5, 5);
+            Build = Math.Clamp(Build, -5, MostBuild);
             foreach (Rating r in Enum.GetValues(typeof(Rating)))
                 ratings[(int)r] = Math.Clamp(ratings[(int)r], Lowest, Cap(r));
         }
@@ -207,6 +211,9 @@ namespace Volleyball.Core
             };
         }
 
+        public string BuildName =>
+            Build == 0 ? "Athletic" : Build < 0 ? "Slim " + -Build : Build <= Strongest ? "Strong " + Build : "Bulky " + (Build - Strongest);
+
         public static string Words(Rating rating) =>
             rating == Rating.Power ? "Hit power" : rating == Rating.Accuracy ? "Hit accuracy" : rating.ToString();
 
@@ -220,7 +227,7 @@ namespace Volleyball.Core
             var lines = new List<string>
             {
                 "Id=" + Id, "FirstName=" + Clean(FirstName), "LastName=" + Clean(LastName), "Woman=" + (Woman ? 1 : 0),
-                "Kind=" + Kind, "HeightCm=" + HeightCm, "Build=" + Build, "Face=" + Face, "Skin=" + Skin, "Eyes=" + Eyes, "HairColor=" + HairColor,
+                "Kind=" + Kind, "HeightCm=" + HeightCm, "Build=" + Build, "Face=" + Face, "HeadShape=" + (int)HeadShape, "Skin=" + Skin, "Eyes=" + Eyes, "HairColor=" + HairColor,
                 "Hair=" + (int)Hair, "Beard=" + (int)Beard, "Shirt=" + (int)Shirt, "Shorts=" + (int)Shorts, "Pattern=" + (int)Pattern,
                 "Accent=" + Accent, "ShortsColor=" + ShortsColor, "Number=" + Number, "Head=" + (int)Head, "Glasses=" + (Glasses ? 1 : 0),
                 "Limit=" + Limit, "Ratings=" + string.Join(",", ratings)
@@ -228,8 +235,17 @@ namespace Volleyball.Core
             return string.Join("\n", lines);
         }
 
+        /// <summary>Puts the player back to how they were when they were saved as this text.</summary>
+        public void Restore(string text)
+        {
+            CustomPlayer was = Load(text);
+            foreach (var field in typeof(CustomPlayer).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+                field.SetValue(this, field.GetValue(was));
+            was.ratings.CopyTo(ratings, 0);
+        }
+
         /// <summary>Everything that changes how the player looks, to tell when to draw them again.</summary>
-        public string Looks => string.Join(",", Woman, HeightCm, Build, Face, Skin, Eyes, HairColor, Hair, Beard, Shirt, Shorts, Pattern, Accent, ShortsColor, Number, Head, Glasses);
+        public string Looks => string.Join(",", Woman, HeightCm, Build, Face, HeadShape, Skin, Eyes, HairColor, Hair, Beard, Shirt, Shorts, Pattern, Accent, ShortsColor, Number, Head, Glasses);
 
         /// <summary>Only what changes the colours on the player.</summary>
         public string Colors => string.Join(",", Woman, Skin, Eyes, HairColor, Hair, Beard, Pattern, Accent, ShortsColor, Number);
@@ -249,12 +265,15 @@ namespace Volleyball.Core
                 values.TryGetValue(name, out string v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? Math.Clamp(n, low, high) : otherwise;
             T Kind<T>(string name) where T : Enum => (T)Enum.ToObject(typeof(T), Whole(name, 0, 0, Enum.GetValues(typeof(T)).Length - 1));
 
+            int face = Whole("Face", 0, 0, 99);
             var player = new CustomPlayer
             {
                 Id = id, FirstName = Word("FirstName", "New"), LastName = Word("LastName", ""), Woman = Whole("Woman", 0, 0, 1) == 1,
                 Kind = Whole("Kind", 4, 0, Types.Length - 1),
                 HeightCm = Whole("HeightCm", 190, ShortestCm, TallestCm), Build = Whole("Build", 0, -5, 5),
-                Face = Whole("Face", 0, 0, Palette.Faces.Length - 1), Skin = Whole("Skin", 3, 0, Palette.Skin.Length - 1),
+                Face = Math.Min(face, Palette.Faces.Length - 1), Skin = Whole("Skin", 3, 0, Palette.Skin.Length - 1),
+                // Players from before head and face were chosen separately keep the head their face came with.
+                HeadShape = values.ContainsKey("HeadShape") ? Kind<HeadShape>("HeadShape") : Palette.OldHeads[Math.Min(face, Palette.OldHeads.Length - 1)],
                 Eyes = Whole("Eyes", 0, 0, Palette.Eyes.Length - 1), HairColor = Whole("HairColor", 1, 0, Palette.Hair.Length - 1),
                 Hair = Kind<HairStyle>("Hair"), Beard = Kind<BeardStyle>("Beard"), Shirt = Kind<ShirtStyle>("Shirt"), Shorts = Kind<ShortsStyle>("Shorts"),
                 Pattern = Kind<ShirtPattern>("Pattern"), Accent = Whole("Accent", 0, 0, Palette.Cloth.Length - 1),

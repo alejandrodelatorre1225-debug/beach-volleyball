@@ -83,6 +83,9 @@ namespace Volleyball.Core
         Grade serveGrade;
         float serveError;
         Vector2 serveAim;
+        bool serveReleased;
+        float serveTrouble;             // how much harder this serve is to pass than a plain one
+        Vector3 serveFrom;              // where the server stood when the toss began
         float held, holdFor;            // the moment the ball rests on someone's arms or hands
         Vector3 holdSpot, holdIn;
 
@@ -192,6 +195,23 @@ namespace Volleyball.Core
             {
                 p.WasAttackHeld = inputs[p.Id].AttackHeld;
                 Expect(p, inputs[p.Id], dt);
+                Guard(p);
+            }
+        }
+
+        /// <summary>Works out if this player is waiting at the net to block. During a serve that's the server's teammate.</summary>
+        void Guard(Player p)
+        {
+            bool theirs = Phase == Phase.Serving ? p.Team == Server.Team && p != Server
+                : Phase == Phase.Rally && LastTouch != Touch.Block && !BallComingTo(p.Team);
+            // A little further once they're there, so that a small step back doesn't drop the hands.
+            p.Guarding = theirs && p.Pose == Pose.Ready && !p.Airborne && p.Recovery <= 0 && Math.Abs(p.Position.Z) < (p.Guarding ? 2.3f : 1.9f);
+            p.GuardLoad = 0;
+            if (!p.Guarding || Phase != Phase.Rally) return;
+            for (int i = 0; i < 2; i++)
+            {
+                Player hitter = TeamPlayer(1 - p.Team, i);
+                if (hitter.AttackLoading) p.GuardLoad = Math.Clamp(1.2f - TimeToAttack(hitter) / 0.6f, 0, 1);
             }
         }
 
@@ -217,12 +237,12 @@ namespace Volleyball.Core
             Vector3 spot = Ball.At(Math.Max(t, 0));
             float DistanceOf(Player who)
             {
-                float x = spot.X - who.Position.X - who.Velocity.X * t * 0.6f, z = spot.Z - who.Position.Z - who.Velocity.Y * t * 0.6f;
+                float x = spot.X - who.Position.X - who.Velocity.X * t * 0.85f, z = spot.Z - who.Position.Z - who.Velocity.Y * t * 0.85f;
                 return MathF.Sqrt(x * x + z * z);
             }
             // Whoever is closer takes it. Once someone has started, they only stop if it's clearly not theirs.
             float mineBy = DistanceOf(p), slack = before ? 0.4f : 0;
-            if (!p.PassArmed && (mineBy > 1.3f + slack || CanTouch(Teammate(p)) && DistanceOf(Teammate(p)) + slack < mineBy))
+            if (!p.PassArmed && (mineBy > 1.5f + slack || CanTouch(Teammate(p)) && DistanceOf(Teammate(p)) + slack < mineBy))
             {
                 receive.Clear();
                 return;
@@ -297,7 +317,7 @@ namespace Volleyball.Core
         static Vector3 ServeSpot(Player p, Player server)
         {
             float side = Court.Side(p.Team);
-            if (p == server) return new Vector3(1.5f, 0, side * (Court.HalfLength + 0.5f));
+            if (p == server) return new Vector3(1.5f, 0, side * (Court.HalfLength + (p.Serve == ServeKind.Jump ? RunFrom : 0.5f)));
             return p.Team == server.Team ? new Vector3(0, 0, side * 1.5f) : new Vector3(p.Id % 2 == 0 ? -2f : 2f, 0, side * 5f);
         }
 
@@ -316,41 +336,103 @@ namespace Volleyball.Core
             Ball.Velocity = Vector3.Zero;
         }
 
-        /// <summary>How high above the sand the server hits the ball: arm straight, up on the toes.</summary>
-        static float ServeHeight(Player p) => p.Stats.StandingReach + 0.02f;
+        /// <summary>How long the meter takes to fill. A jump serve has a run-up to fit in.</summary>
+        public static float MeterSeconds(ServeKind serve) => serve == ServeKind.Jump ? 1.35f : serve == ServeKind.Sky ? 0.9f : ServeMeterSeconds;
+
+        /// <summary>From pressing the button to touching the ball, when the timing is right.</summary>
+        internal static float ServeContact(ServeKind serve) => ServeSweetSpot * MeterSeconds(serve) + ServeSwingSeconds;
+
+        /// <summary>How much of the usual timing window each serve gives.</summary>
+        public static float ServeWindow(Player p) =>
+            (p.Serve == ServeKind.Jump ? 0.62f : p.Serve == ServeKind.Sky ? 0.5f : 0.7f) * PlayerStats.WindowScale(p.Stats.Accuracy);
+
+        /// <summary>When the toss is at its highest.</summary>
+        static float TopTime(Player p) => p.Serve == ServeKind.Sky ? 0.66f : ServeTop;
+
+        /// <summary>How high above the sand the server hits the ball: arm straight, up on the toes. A skyball is hit from below, at the waist.</summary>
+        static float ServeHeight(Player p) => p.Serve == ServeKind.Sky ? 1.0f * p.Stats.HeightMeters / PoseHeight
+            : p.Stats.StandingReach + 0.02f + (p.Serve == ServeKind.Jump ? ServeJump(p) : 0);
 
         /// <summary>When the toss leaves the left hand, in seconds after the button goes down. Taller players let go later.</summary>
-        internal static float TossLetGo(Player p) =>
-            ServeTop - MathF.Sqrt(2 * (TossTop(p) - LetGoHeight(p)) / Ball.Gravity);
+        internal static float TossLetGo(Player p) => p.Serve == ServeKind.Jump ? 0.42f :
+            TopTime(p) - MathF.Sqrt(2 * (TossTop(p) - LetGoHeight(p)) / Ball.Gravity);
 
-        static float LetGoHeight(Player p) => 1.78f * p.Stats.HeightMeters / PoseHeight;
+        static float LetGoHeight(Player p) => (p.Serve == ServeKind.Sky ? 1.02f : 1.78f) * p.Stats.HeightMeters / PoseHeight;
 
         /// <summary>The top of the toss. Letting go of the button at the best moment meets the ball just as it falls to the right height.</summary>
         static float TossTop(Player p)
         {
-            float fall = ServeSweetSpot * ServeMeterSeconds + ServeSwingSeconds - ServeTop;
+            float fall = ServeContact(p.Serve) - TopTime(p);
             return ServeHeight(p) + 0.5f * Ball.Gravity * fall * fall;
         }
 
-        /// <summary>Where the ball is during the toss: carried up by the left hand, then flying by itself.</summary>
-        static Vector3 TossAt(Player p, float time)
+        const float JumpTrouble = 1.6f, SkyTrouble = 2.4f;
+
+        // A jump serve: a few steps, a jump from behind the line, and the ball is hit at the top.
+        const float RunFrom = 2.1f, JumpFrom = 0.35f, RunStarts = 0.3f, Glide = 2.1f;
+
+        static float ServeJump(Player p) => p.Stats.JumpHeight * 0.75f;
+        internal static float ServeAirTime(Player p) => MathF.Sqrt(2 * ServeJump(p) / Ball.Gravity);
+        static float TakeOff(Player p) => ServeContact(ServeKind.Jump) - ServeAirTime(p);
+
+        /// <summary>How far the run-up has come. It builds up speed at first and is steady after that.</summary>
+        static float RunUp(Player p, float time)
         {
-            float size = p.Stats.HeightMeters / PoseHeight, letGo = TossLetGo(p), start = 1.12f * size, end = LetGoHeight(p);
+            const float building = 0.4f;
+            float u = Math.Clamp((time - RunStarts) / (TakeOff(p) - RunStarts), 0, 1);
+            float gone = u < building ? u * u / (2 * building) : u - building / 2;
+            return (RunFrom - JumpFrom) * gone / (1 - building / 2);
+        }
+
+        /// <summary>Where the ball is during the toss: carried up by the left hand, then flying by itself.</summary>
+        Vector3 TossAt(Player p, float time)
+        {
+            float size = p.Stats.HeightMeters / PoseHeight, letGo = TossLetGo(p), start = (p.Serve == ServeKind.Sky ? 0.92f : 1.12f) * size, end = LetGoHeight(p);
+            float contact = ServeContact(p.Serve), flight = contact - letGo, forward = -Court.Side(p.Team);
+            // How fast the ball leaves the hand to be at the right height when it's hit.
+            float up = p.Serve == ServeKind.Jump ? (ServeHeight(p) - end) / flight + 0.5f * Ball.Gravity * flight : Ball.Gravity * (TopTime(p) - letGo);
             float height;
             if (time < letGo)
             {
                 // Dips first, then leaves the hand at the speed that carries it to the top.
-                float t = time / letGo, rise = Ball.Gravity * (ServeTop - letGo) * letGo;
+                float t = time / letGo, rise = up * letGo;
                 height = start + (end - start) * t * t * (3 - 2 * t) + rise * t * t * (t - 1);
             }
             else
             {
-                float t = time - ServeTop;
-                height = TossTop(p) - 0.5f * Ball.Gravity * t * t;
+                float t = time - letGo;
+                height = end + up * t - 0.5f * Ball.Gravity * t * t;
             }
-            float across = Math.Clamp((time - letGo) / (ServeSweetSpot + ServeSwingSeconds - letGo), 0, 1);
-            float x = (-0.09f + 0.27f * across) * size, ahead = (0.43f - 0.05f * across) * size, forward = -Court.Side(p.Team);
-            return p.Position + new Vector3(x * forward, height, ahead * forward);
+            float across = Math.Clamp((time - letGo) / flight, 0, 1);
+            float x = (-0.09f + (p.Serve == ServeKind.Sky ? 0.22f : 0.27f) * across) * size, ahead = (0.43f - 0.05f * across) * size;
+            Vector3 feet = p.Position;
+            if (p.Serve == ServeKind.Jump && time > letGo)
+            {
+                // Thrown forward to where the jump will be.
+                float from = RunUp(p, letGo), to = RunFrom - JumpFrom + Glide * ServeAirTime(p);
+                feet = serveFrom + new Vector3(0, 0, (from + (to - from) * across) * forward);
+            }
+            feet.Y = 0;
+            return feet + new Vector3(x * forward, height, ahead * forward);
+        }
+
+        /// <summary>Moves the server along the run-up, and jumps.</summary>
+        void RunToServe(Player p, float dt)
+        {
+            float forward = -Court.Side(p.Team), time = p.PoseTimer;
+            if (p.Airborne) return;
+            p.Velocity = new Vector2(0, (RunUp(p, time) - RunUp(p, time - dt)) / dt * forward);
+            p.Position = serveFrom + new Vector3(0, 0, RunUp(p, time) * forward);
+            if (time < TakeOff(p)) return;
+            p.JumpSeconds = ServeAirTime(p);
+            p.VerticalSpeed = Ball.Gravity * p.JumpSeconds;
+            p.Velocity = new Vector2(0, Glide * forward);
+        }
+
+        void PickServe(Player p)
+        {
+            do p.Serve = (ServeKind)(((int)p.Serve + 1) % 3);
+            while (!p.Stats.Can(p.Serve));
         }
 
         void StepServe(PlayerInput input, float dt)
@@ -362,51 +444,86 @@ namespace Volleyball.Core
             }
             if (Server.Pose != Pose.ServeLoad)
             {
+                if (input.PassPressed) PickServe(Server);
                 HoldBall();
-                if (input.AttackHeld && phaseTimer > 0.3f)
+                bool there = Vector3.Distance(Server.Position, ServeSpot(Server, Server)) < 0.06f;
+                if (input.AttackHeld && phaseTimer > 0.3f && there)
                 {
                     Server.Pose = Pose.ServeLoad;
                     Server.PoseTimer = 0;
                     ServeMeter = 0;
+                    serveReleased = false;
+                    serveFrom = Server.Position;
                 }
                 return;
             }
 
-            ServeMeter += dt / ServeMeterSeconds;
+            float seconds = MeterSeconds(Server.Serve);
             // A toss that's left too long waits a little below the best height.
             Ball.Position = TossAt(Server, Server.PoseTimer);
-            if (Server.PoseTimer > ServeTop) Ball.Position.Y = Math.Max(Ball.Position.Y, ServeHeight(Server) - 0.3f);
-            if (input.AttackHeld && ServeMeter < 1.1f) return;
-
-            // Letting go starts the swing. The timing is judged now, and the ball leaves when the hand reaches it.
-            serveError = (ServeMeter - ServeSweetSpot) * ServeMeterSeconds;
-            // The meter is steady and easy to read, so serves use a tighter window than hits.
-            serveGrade = Timing.Judge(serveError, 0.7f * PlayerStats.WindowScale(Server.Stats.Accuracy));
-            serveAim = input.Aim;
+            if (Server.PoseTimer > TopTime(Server)) Ball.Position.Y = Math.Max(Ball.Position.Y, ServeHeight(Server) - 0.3f);
+            if (!serveReleased)
+            {
+                ServeMeter += dt / seconds;
+                if (input.AttackHeld && ServeMeter < 1.1f) return;
+                // Letting go starts the swing. The timing is judged now, and the ball leaves when the hand reaches it.
+                serveReleased = true;
+                serveError = (ServeMeter - ServeSweetSpot) * seconds;
+                // The meter is steady and easy to read, so serves use a tighter window than hits.
+                serveGrade = Timing.Judge(serveError, ServeWindow(Server));
+                serveAim = input.Aim;
+            }
+            if (Server.Serve == ServeKind.Jump)
+            {
+                // The jump has its own rhythm, so the swing always comes at the top of it.
+                if (Server.PoseTimer < ServeContact(ServeKind.Jump)) return;
+                Server.Pose = Pose.Serve;
+                Server.PoseTimer = 0;
+                LaunchServe();
+                return;
+            }
             Server.Pose = Pose.Serve;
             Server.PoseTimer = -ServeSwingSeconds;
         }
 
         void SwingAtServe()
         {
-            float toss = ServeMeter * ServeMeterSeconds, ready = Math.Clamp(1 + Server.PoseTimer / ServeSwingSeconds, 0, 1);
+            float toss = ServeMeter * MeterSeconds(Server.Serve), ready = Math.Clamp(1 + Server.PoseTimer / ServeSwingSeconds, 0, 1);
             // An early or late swing still meets the ball, at a height the arm can reach.
-            Vector3 meet = TossAt(Server, ServeSweetSpot * ServeMeterSeconds + ServeSwingSeconds);
+            Vector3 meet = TossAt(Server, ServeContact(Server.Serve));
             meet.Y = Math.Clamp(TossAt(Server, toss + ServeSwingSeconds).Y, meet.Y - 0.3f, meet.Y + 0.1f);
             Vector3 flying = TossAt(Server, toss + ready * ServeSwingSeconds);
-            if (toss > ServeTop) flying.Y = Math.Max(flying.Y, ServeHeight(Server) - 0.3f);
+            if (toss > TopTime(Server)) flying.Y = Math.Max(flying.Y, ServeHeight(Server) - 0.3f);
             Ball.Position = Vector3.Lerp(flying, meet, ready * ready * (3 - 2 * ready));
-            if (Server.PoseTimer < 0) return;
+            if (Server.PoseTimer >= 0) LaunchServe();
+        }
 
-            Vector3 target = Scatter(AimPoint(Server.Team, serveAim), Server.Stats.HitScatter * Timing.ScatterFactor(serveGrade));
-            float speed = Server.Stats.ServeSpeed * Timing.PowerFactor(serveGrade);
-            Ball.Velocity = Ball.LaunchOverNet(Ball.Position, target, speed, 0.2f + NetError(serveGrade, Server.Stats));
+        void LaunchServe()
+        {
+            PlayerStats stats = Server.Stats;
+            float scatter = stats.HitScatter * Timing.ScatterFactor(serveGrade), speed = stats.ServeSpeed * Timing.PowerFactor(serveGrade);
+            Vector3 aim = AimPoint(Server.Team, serveAim);
+            if (Server.Serve == ServeKind.Sky)
+            {
+                // As high as a house, and it comes straight down.
+                float apex = 10.5f + 2.5f * stats.Power / 99f - (serveGrade == Grade.Bad ? 3 : 0);
+                Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(aim, scatter * 2.3f), apex);
+            }
+            else if (Server.Serve == ServeKind.Jump)
+                Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * 1.45f), speed * 1.28f, 0.10f + 1.2f * NetError(serveGrade, stats));
+            else
+                Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter), speed, 0.2f + NetError(serveGrade, stats));
+            // Topspin makes a jump serve dip, and a skyball drops out of the sun. Only a well-timed one does it properly.
+            float clean = serveGrade == Grade.Perfect ? 1 : serveGrade == Grade.Good ? 0.55f : serveGrade == Grade.Okay ? 0.15f : 0;
+            serveTrouble = clean * (Server.Serve == ServeKind.Jump ? JumpTrouble : Server.Serve == ServeKind.Sky ? SkyTrouble : 0);
             Phase = Phase.Rally;
             phaseTimer = 0;
-            RecordTouch(Server, Touch.Serve, "Serve", serveGrade, serveError);
+            RecordTouch(Server, Touch.Serve, ServeName(Server.Serve), serveGrade, serveError);
             Touches[Server.Team] = 3;   // the serving team may not play its own serve
             Server.Recovery = 0.25f;
         }
+
+        public static string ServeName(ServeKind serve) => serve == ServeKind.Jump ? "Jump serve" : serve == ServeKind.Sky ? "Skyball" : "Serve";
 
         // ---------------------------------------------------------------- players
 
@@ -461,7 +578,13 @@ namespace Volleyball.Core
             {
                 wish = p.Velocity;
             }
-            else if (p.Recovery > 0 || servingStill)
+            else if (servingStill)
+            {
+                // Picking a jump serve means a few steps back for the run-up.
+                Vector3 to = ServeSpot(p, p) - p.Position;
+                wish = p.Pose == Pose.ServeReady ? LimitLength(new Vector2(to.X, to.Z) * 6, 2.6f) : Vector2.Zero;
+            }
+            else if (p.Recovery > 0)
             {
                 wish = Vector2.Zero;
             }
@@ -482,6 +605,7 @@ namespace Volleyball.Core
             p.Velocity += LimitLength(wish - p.Velocity, accel * dt);
             p.Position.X += p.Velocity.X * dt;
             p.Position.Z += p.Velocity.Y * dt;
+            if (servingStill && p.Serve == ServeKind.Jump && p.Pose == Pose.ServeLoad) RunToServe(p, dt);
 
             float limitX = Court.HalfWidth + Court.FreeZone;
             float limitZ = Court.HalfLength + Court.FreeZone;
@@ -577,6 +701,7 @@ namespace Volleyball.Core
                 bool setting = Touches[p.Team] == 1;
                 float window = PlayerStats.WindowScale(setting ? p.Stats.Setting : p.Stats.Passing);
                 if (setting) window *= Moves.Get(ChooseSet(p, input)).Window;
+                if (LastTouch == Touch.Serve) window /= 1 + 0.35f * serveTrouble;
                 PlayPass(p, input, Timing.Judge(error, window), error, false);
                 return;
             }
@@ -635,6 +760,7 @@ namespace Volleyball.Core
             float side = Court.Side(p.Team);
             float scatter = Timing.ScatterFactor(grade) * (setting ? p.Stats.SetScatter : p.Stats.PassScatter);
             if (!setting) scatter *= 0.7f + Math.Max(0, incoming - 9f) * p.Stats.HardHitPenalty;
+            if (LastTouch == Touch.Serve) scatter *= 1 + serveTrouble;
 
             Touch touch;
             string name;

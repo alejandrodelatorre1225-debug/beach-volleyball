@@ -156,8 +156,122 @@ static class MoveTests
         return (name, match.Ball.At(t), t);
     }
 
+    /// <summary>How each serve does: points won by the server's team, aces, and misses.</summary>
+    static (double won, double aces, double missed) Serves(ServeKind kind, float skill, int points)
+    {
+        int won = 0, aces = 0, missed = 0, n = 0;
+        for (int seed = 0; n < points; seed++)
+        {
+            var match = new Match(Enumerable.Repeat(Roster.Find("Leo").Stats, 4).ToArray(), seed);
+            var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed * 7) { Skill = skill, OnlyServe = kind }).ToArray();
+            int server = 0;
+            match.Touched += e => { if (e.Touch == Touch.Serve) server = e.Player.Team; };
+            match.PointEnded += () =>
+            {
+                n++;
+                if (match.PointWinner == server) won++;
+                if (match.RallyTouches <= 2 && match.PointWinner == server) aces++;
+                if (match.RallyTouches <= 1 && match.PointWinner != server) missed++;
+            };
+            var inputs = new PlayerInput[4];
+            for (int tick = 0; tick < 120 * 60 * 3; tick++)
+            {
+                for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+                match.Step(inputs);
+            }
+        }
+        return (won / (double)n, aces / (double)n, missed / (double)n);
+    }
+
+    // The three serves: who can use them, how they look, and that the harder ones pay off.
+    static void ServeKinds(Action<bool, string> check)
+    {
+        var plain = new PlayerStats { Jump = 60, Accuracy = 60 };
+        var match = new Match(new[] { plain, plain, Sure(), Sure() }, 3);
+        var inputs = new PlayerInput[4];
+        inputs[match.Server.Id].PassPressed = true;
+        match.Step(inputs);
+        bool locked = match.Server.Serve == ServeKind.Standing;
+
+        bool behind = true, high = true, free = true;
+        float top = 0, contact = 0;
+        foreach (ServeKind kind in Enum.GetValues<ServeKind>())
+        {
+            var star = new PlayerStats { Jump = 90, Accuracy = 90 };
+            match = new Match(new[] { star, star, star, star }, 5);
+            Player server = match.Server;
+            var ai = new ComputerPlayer(match, server, 1) { Skill = 1, OnlyServe = kind };
+            float left = 0;
+            for (int i = 0; i < 120 * 6 && match.Phase == Phase.Serving; i++)
+            {
+                inputs = new PlayerInput[4];
+                inputs[server.Id] = ai.Think();
+                float before = Math.Abs(server.Position.Z);
+                bool ground = !server.Airborne;
+                match.Step(inputs);
+                if (ground && server.Airborne) left = before;
+            }
+            free &= match.Phase == Phase.Rally && server.Serve == kind;
+            if (kind == ServeKind.Jump) (behind, contact) = (left > Court.HalfLength + 0.2f, server.Position.Y);
+            if (kind == ServeKind.Sky) top = match.Ball.ApexHeight;
+        }
+        high = top > 10 && contact > 0.5f;
+        check(locked && free, "jump serves and skyballs need the ratings for them");
+        check(behind && high, $"a jump serve takes off behind the line and hits {contact:0.00} m up, and a skyball climbs to {top:0.0} m");
+
+        double Won(ServeKind kind) => Serves(kind, 0.7f, 4000).won;
+        double standing = Won(ServeKind.Standing), jump = Won(ServeKind.Jump), sky = Won(ServeKind.Sky);
+        check(jump > standing + 0.01 && sky > jump && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
+        check(Serves(ServeKind.Sky, 0.3f, 3000).missed > Serves(ServeKind.Standing, 0.3f, 3000).missed + 0.03, "a skyball with sloppy timing is missed more often");
+    }
+
+    // A player at the net while the other team has the ball stands square to it with both palms facing it.
+    static void Blockers(Action<bool, string> check)
+    {
+        var match = new Match(new[] { 0, 1, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), 21);
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();
+        var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters)).ToArray();
+        var waited = new float[4];
+        int seen = 0, facing = 0;
+        float low = 9, highest = 0;
+        for (int tick = 0; tick < 120 * 120; tick++)
+        {
+            match.Step(ai.Select(a => a.Think()).ToArray());
+            foreach (Player p in match.Players)
+            {
+                Skeleton b = bodies[p.Id];
+                b.Update(p, match.Ball.Position, Match.TickSeconds);
+                waited[p.Id] = p.Guarding ? waited[p.Id] + Match.TickSeconds : 0;
+                if (waited[p.Id] < 0.5f) continue;
+                seen++;
+                foreach (var (hand, index, pinky, side) in new[] { (Bone.HandL, Bone.IndexL, Bone.PinkyL, -1), (Bone.HandR, Bone.IndexR, Bone.PinkyR, 1) })
+                {
+                    Vector3 fingers = Vector3.Normalize((b[index] + b[pinky]) / 2 - b[hand]), across = Vector3.Normalize(b[index] - b[pinky]);
+                    Vector3 palm = Vector3.Normalize(Vector3.Cross(fingers, across)) * side;
+                    if (palm.Z * -Court.Side(p.Team) > 0.6f && fingers.Y > 0.2f) facing++;
+                    float height = b[hand].Y / p.Stats.HeightMeters;
+                    (low, highest) = (Math.Min(low, height), Math.Max(highest, height));
+                }
+            }
+        }
+        check(seen > 1000 && facing > seen * 2 * 0.95f && low > 0.5f && highest < 0.8f,
+            $"blockers wait with their palms to the net, hands at chest height ({facing / (seen * 2f):P0} of the time, {low:0.00} to {highest:0.00} of their height)");
+    }
+
+    public static void ServeTable()
+    {
+        foreach (float skill in new[] { .3f, .5f, .7f, .85f, 1f })
+            foreach (ServeKind kind in Enum.GetValues<ServeKind>())
+            {
+                var r = Serves(kind, skill, 3000);
+                Console.WriteLine($"skill {skill} {kind,-9} won {r.won:P0} aces {r.aces:P0} missed {r.missed:P0}");
+            }
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        ServeKinds(check);
+        Blockers(check);
         foreach (CameraAngle angle in Enum.GetValues<CameraAngle>())
         {
         var lost = Enumerable.Range(1, 5).Select(i => OutOfPicture(i, angle)).ToArray();

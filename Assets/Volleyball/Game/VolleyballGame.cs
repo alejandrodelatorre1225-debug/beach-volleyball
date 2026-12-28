@@ -101,15 +101,24 @@ namespace Volleyball.Game
             menu.WindowChanged += ChangeWindow;
             controllers.Left += LoseController;
             OpenTitle();
+            Application.wantsToQuit += MayQuit;
             StartTourIfAsked();
         }
 
-        void OnDestroy() => controllers.Dispose();
-
-        /// <summary>Closing the window in the middle of building keeps the player.</summary>
-        void OnApplicationQuit()
+        void OnDestroy()
         {
-            if (state == State.Menu && menu.Page == MenuPage.Builder) menu.Back();
+            Application.wantsToQuit -= MayQuit;
+            controllers.Dispose();
+        }
+
+        /// <summary>Closing the window in the middle of building asks whether to save. Closing it again means no.</summary>
+        bool MayQuit()
+        {
+            if (touring || state != State.Menu || menu.Page != MenuPage.Builder || menu.Builder.Asking || !menu.Builder.Unsaved) return true;
+            menu.Builder.Ask();
+            closing = true;
+            screen.Show(menu);
+            return false;
         }
 
         // ---------------------------------------------------------------- starting matches
@@ -151,7 +160,8 @@ namespace Volleyball.Game
             switch (chosen.Mode)
             {
                 case GameMode.Solo:
-                    AddPerson(new HumanTeam(match, 0, Seed), -1);
+                    onePlayer = !touring && PlayerPrefs.GetInt(OnePlayerKey, 0) == 1;
+                    AddPerson(new HumanTeam(match, 0, Seed) { OnePlayer = onePlayer, Own = chosen.Level != null ? match.Players[0] : null }, -1);
                     break;
                 case GameMode.Together:
                     AddPerson(new HumanTeam(match, 0, Seed, match.Players[0]), First(0));
@@ -192,7 +202,16 @@ namespace Volleyball.Game
             if (!touring) PlayerPrefs.SetInt(AngleKey, (int)matchCamera.Angle);
         }
 
-        const string PlaceKey = "Court";
+        const string PlaceKey = "Court", OnePlayerKey = "OnePlayer";
+        bool onePlayer;
+
+        /// <summary>The next match starts with the same choice between one player and both.</summary>
+        void RememberMode()
+        {
+            if (demo || touring || setup.Mode != GameMode.Solo || people.Count == 0 || people[0].Team.OnePlayer == onePlayer) return;
+            onePlayer = !onePlayer;
+            PlayerPrefs.SetInt(OnePlayerKey, onePlayer ? 1 : 0);
+        }
 
         /// <summary>Every place has its own light, so the colors of the picture and the court change with it.</summary>
         void UsePlace()
@@ -327,6 +346,13 @@ namespace Volleyball.Game
             else if (press.Back) menu.Back();
             if (state != State.Menu) return;
 
+            // The window was being closed when the builder asked whether to save.
+            if (closing && !(page == MenuPage.Builder && menu.Builder.Asking))
+            {
+                closing = false;
+                if (menu.Page != MenuPage.Builder) Quit();
+            }
+
             // Leaving a finished match starts the background match again.
             if (menu.Page != MenuPage.Result && menu.Page != MenuPage.Pick && menu.Page != MenuPage.Settings && !demo) StartDemo();
             if (changed || device != menu.Device || phones != menu.PhonesConnected) screen.Show(menu);
@@ -386,6 +412,7 @@ namespace Volleyball.Game
         {
             state = State.Paused;
             pause.OnePlayer = people[0].Team.OnePlayer;
+            pause.OwnName = setup.Level != null ? setup.Card(0).ShortName : null;
             pause.SideCamera = matchCamera.Angle == CameraAngle.Side;
             pause.Score = $"{Tidy(setup.HomeName)} {match.Score[0]}, {Tidy(setup.AwayName)} {match.Score[1]}";
             pause.Open(controllers.Device, setup.Mode == GameMode.Solo);
@@ -498,6 +525,7 @@ namespace Volleyball.Game
         void LateUpdate()
         {
             float step = state == State.Paused ? 0 : Time.deltaTime;
+            RememberMode();
             place.Update();
             sounds.SetTime(state == State.Menu ? MusicTime.Menu : state == State.Paused ? MusicTime.Paused
                 : match.Phase == Phase.Rally ? MusicTime.Rally : MusicTime.BetweenPoints);

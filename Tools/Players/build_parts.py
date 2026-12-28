@@ -2,7 +2,7 @@
 
     python build_parts.py <makehuman checkout> <output folder> [part ...]
 
-Bodies are one metre tall and carry shape changes (slim, strong and face shapes) that the game blends in.
+Bodies are one metre tall and carry shape changes (builds, heads and faces) that the game blends in.
 Nothing here has a final colour. Textures hold amounts, and the game mixes in the chosen colours:
   body, skin          red: brightness, green: redness of lips and cheeks, blue: brows and lashes,
                       alpha: beard (0 to 0.5) or hair under the skin of the scalp (0.5 to 1)
@@ -27,16 +27,25 @@ from build_players import BONES, Base, blend, hairline, lay_around, noise, step
 
 PLAIN = {'african': 1 / 3, 'asian': 1 / 3, 'caucasian': 1 / 3}
 MIDDLE = dict(muscle=0.74, weight=0.45, tall=0.15, face=PLAIN)
-# Each one is the middle body with something changed. The order is also in Core/PlayerParts.cs.
+# Each one is the middle body with something changed. The order is also in PlayerPaint.Shape: slim, strong, three faces, square and
+# oval heads, a big nose, bulky, then round, long, heart and diamond heads, and two more faces.
 SHAPES = [
-    dict(muscle=0.50, weight=0.30),
-    dict(muscle=1.0, weight=0.62),
+    dict(muscle=0.30, weight=0.08, details={'torso/torso-scale-horiz-decr': 0.35, 'torso/torso-scale-depth-decr': 0.3, 'torso/torso-vshape-decr': 0.3, 'neck/neck-scale-horiz-decr': 0.4}),
+    dict(muscle=1.0, weight=0.50, details={'torso/torso-vshape-incr': 0.8, 'torso/torso-muscle-pectoral-incr': 0.7, 'torso/torso-muscle-dorsi-incr': 0.8, 'neck/neck-scale-horiz-incr': 0.5}),
     dict(face={'african': 1.0}),
     dict(face={'asian': 1.0}),
     dict(face={'caucasian': 1.0}),
     dict(details={'head/head-square': 0.8, 'chin/chin-width-incr': 0.7}),
     dict(details={'head/head-oval': 0.8, 'chin/chin-width-decr': 0.6}),
     dict(details={'nose/nose-scale-vert-incr': 0.5, 'nose/nose-scale-horiz-incr': 0.6}),
+    dict(muscle=0.95, weight=0.93, details={'torso/torso-scale-depth-incr': 0.5, 'torso/torso-scale-horiz-incr': 0.4, 'torso/torso-vshape-decr': 0.3, 'neck/neck-scale-horiz-incr': 0.9, 'head/head-fat-incr': 0.4}),
+    dict(details={'head/head-round': 0.9, 'cheek/l-cheek-volume-incr': 0.4, 'cheek/r-cheek-volume-incr': 0.4}),
+    dict(details={'head/head-rectangular': 0.9, 'chin/chin-height-incr': 0.4}),
+    dict(details={'head/head-invertedtriangular': 0.9, 'chin/chin-triangle': 0.4}),
+    dict(details={'head/head-diamond': 0.9, 'cheek/l-cheek-bones-incr': 0.5, 'cheek/r-cheek-bones-incr': 0.5}),
+    # Faces again: sharp features, and soft ones.
+    dict(details={'nose/nose-hump-incr': 0.6, 'nose/nose-scale-horiz-decr': 0.6, 'nose/nose-point-down': 0.4, 'cheek/l-cheek-bones-incr': 0.7, 'cheek/r-cheek-bones-incr': 0.7, 'mouth/mouth-scale-horiz-decr': 0.3}),
+    dict(details={'nose/nose-point-up': 0.5, 'nose/nose-point-width-incr': 0.6, 'mouth/mouth-lowerlip-volume-incr': 0.6, 'mouth/mouth-upperlip-volume-incr': 0.6, 'eyes/l-eye-scale-incr': 0.4, 'eyes/r-eye-scale-incr': 0.4, 'mouth/mouth-scale-horiz-incr': 0.3}),
 ]
 SHORTS = {'male': {'short': -3.3, 'long': -4.6}, 'female': {'short': -1.9, 'long': -4.2}}
 HAIR = {'curly': {'hair': 'curly'}, 'afro': {'hair': 'afro'}, 'short': {'hair': 'short'}, 'swept': {'hair': 'swept'},

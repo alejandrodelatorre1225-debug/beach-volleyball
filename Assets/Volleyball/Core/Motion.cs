@@ -112,15 +112,15 @@ namespace Volleyball.Core
             (-2.0f, Body(V(0, 0.84f, -0.05f), V(0, 1.36f, 0.2f), 0, V(-0.29f, 0.94f, 0), Loose, V(0.29f, 0.94f, 0), Loose, V(-0.2f, 0, 0), V(0.2f, 0, 0), 0, 0)),
             (-1.45f, Body(V(0, 0.75f, -0.1f), V(0, 1.22f, 0.2f), 0.1f, V(-0.33f, 1.0f, -0.5f), Back, V(0.33f, 1.0f, -0.5f), Back, V(-0.17f, 0, 0.16f), V(0.19f, 0, -0.06f), 0, 0)),
             (-1.18f, Body(V(0, 0.8f, -0.05f), V(0, 1.31f, 0.13f), 0.14f, V(-0.31f, 0.74f, 0.02f), Scoop, V(0.33f, 0.74f, -0.04f), Scoop, V(-0.16f, 0, 0.12f), V(0.18f, 0, -0.08f), 0.15f, 0.2f)),
-            (-1.0f, Body(V(0, 0.97f, 0), V(0, 1.52f, 0.03f), 0.2f, V(-0.25f, 1.42f, 0.52f), Scoop, V(0.32f, 1.3f, 0.44f), Scoop, V(-0.15f, 0.02f, 0.03f), V(0.17f, 0.02f, -0.08f), 0.7f, 0.7f)),
-            (-0.72f, Body(V(0, 0.99f, 0.05f), V(0, 1.55f, -0.02f), 0.45f, V(-0.18f, 1.98f, 0.42f), Point, V(0.42f, 1.62f, 0.16f), Cocked, V(-0.15f, 0.08f, -0.16f), V(0.16f, 0.1f, -0.22f), 0.8f, 0.8f)),
+            (-1.0f, Body(V(0, 0.97f, 0), V(0, 1.52f, 0.03f), 0.2f, V(-0.25f, 1.42f, 0.52f), Scoop, V(0.32f, 1.3f, 0.44f), Scoop, V(-0.15f, -0.05f, 0.0f), V(0.17f, -0.05f, -0.1f), 0.7f, 0.7f)),
+            (-0.72f, Body(V(0, 0.99f, 0.05f), V(0, 1.55f, -0.02f), 0.45f, V(-0.18f, 1.98f, 0.42f), Point, V(0.42f, 1.62f, 0.16f), Cocked, V(-0.15f, 0.03f, -0.18f), V(0.16f, 0.06f, -0.24f), 0.8f, 0.8f)),
             (-0.4f, Body(V(0, 0.98f, 0.1f), V(0, 1.53f, -0.1f), 0.72f, V(-0.18f, 2.08f, 0.36f), Point, V(0.46f, 1.74f, -0.18f), Cocked, V(-0.15f, 0.2f, -0.32f), V(0.16f, 0.26f, -0.4f), 1.0f, 1.0f)),
             (-0.2f, Body(V(0, 0.97f, 0.07f), V(0, 1.53f, -0.07f), 0.46f, V(-0.25f, 1.82f, 0.38f), Point, V(0.38f, 1.64f, -0.28f), Whip, V(-0.15f, 0.18f, -0.26f), V(0.16f, 0.22f, -0.32f), 0.95f, 0.95f)),
             (-0.1f, Body(V(0, 0.96f, 0.02f), V(0, 1.52f, 0.01f), 0.14f, V(-0.29f, 1.55f, 0.34f), Tuck, V(0.29f, 2.06f, -0.08f), Whip, V(-0.15f, 0.14f, -0.12f), V(0.16f, 0.16f, -0.18f), 0.85f, 0.85f)),
-            (0, Body(V(0, 0.95f, -0.03f), V(0, 1.5f, 0.08f), -0.14f, V(-0.29f, 1.32f, 0.27f), Tuck, V(0.17f, 2.36f, 0.32f), Contact, V(-0.15f, 0.1f, 0), V(0.16f, 0.1f, -0.06f), 0.75f, 0.75f)),
-            (0.16f, Body(V(0, 0.94f, -0.07f), V(0, 1.46f, 0.15f), -0.38f, V(-0.29f, 1.16f, 0.18f), Tuck, V(0.1f, 1.96f, 0.6f), Snap, V(-0.15f, 0.08f, 0.08f), V(0.16f, 0.07f, 0.04f), 0.65f, 0.65f)),
-            (0.42f, Body(V(0, 0.93f, -0.09f), V(0, 1.43f, 0.19f), -0.52f, V(-0.33f, 1.1f, 0.04f), Tuck, V(-0.08f, 1.3f, 0.52f), Through, V(-0.17f, 0.05f, 0.08f), V(0.18f, 0.04f, 0.04f), 0.5f, 0.5f)),
-            (0.75f, Body(V(0, 0.92f, -0.08f), V(0, 1.42f, 0.17f), -0.42f, V(-0.36f, 1.08f, 0), Tuck, V(-0.16f, 0.98f, 0.34f), Through, V(-0.2f, 0.02f, 0.04f), V(0.21f, 0.02f, 0), 0.35f, 0.35f)),
+            (0, Body(V(0, 0.95f, -0.03f), V(0, 1.5f, 0.08f), -0.14f, V(-0.29f, 1.32f, 0.27f), Tuck, V(0.17f, 2.36f, 0.32f), Contact, V(-0.15f, 0.0f, 0), V(0.16f, 0.02f, -0.08f), 0.75f, 0.75f)),
+            (0.16f, Body(V(0, 0.94f, -0.07f), V(0, 1.46f, 0.15f), -0.38f, V(-0.29f, 1.16f, 0.18f), Tuck, V(0.1f, 1.96f, 0.6f), Snap, V(-0.15f, -0.05f, 0.06f), V(0.16f, -0.06f, 0), 0.65f, 0.65f)),
+            (0.42f, Body(V(0, 0.93f, -0.09f), V(0, 1.43f, 0.19f), -0.52f, V(-0.33f, 1.1f, 0.04f), Tuck, V(-0.08f, 1.3f, 0.52f), Through, V(-0.17f, -0.08f, 0.06f), V(0.18f, -0.09f, 0.02f), 0.5f, 0.5f)),
+            (0.75f, Body(V(0, 0.92f, -0.08f), V(0, 1.42f, 0.17f), -0.42f, V(-0.36f, 1.08f, 0), Tuck, V(-0.16f, 0.98f, 0.34f), Through, V(-0.2f, -0.06f, 0.04f), V(0.21f, -0.07f, 0), 0.35f, 0.35f)),
             (1.1f, Body(V(0, 0.9f, -0.06f), V(0, 1.42f, 0.14f), -0.15f, V(-0.3f, 1.04f, 0.22f), Loose, V(0.06f, 0.98f, 0.38f), Loose, V(-0.22f, 0, 0.03f), V(0.22f, 0, -0.03f), 0, 0)));
 
         static readonly Vector3 Front = new Vector3(-0.15f, 0, 0.24f), Rear = new Vector3(0.2f, 0, -0.2f);
@@ -143,6 +143,29 @@ namespace Volleyball.Core
             (0.06f, Body(V(0, 0.98f, 0.13f), V(0, 1.51f, 0.22f), -0.36f, V(-0.3f, 1.2f, 0.2f), Tuck, V(0.1f, 2.04f, 0.62f), Snap, Front, V(0.19f, 0.06f, -0.12f), 0.05f, 0.7f)),
             (0.16f, Body(V(0, 0.94f, 0.12f), V(0, 1.46f, 0.27f), -0.5f, V(-0.33f, 1.12f, 0.06f), Tuck, V(-0.07f, 1.34f, 0.6f), Through, Front, V(0.18f, 0.11f, 0.1f), 0, 0.4f)),
             (0.32f, Body(V(0, 0.9f, 0.06f), V(0, 1.43f, 0.22f), -0.3f, V(-0.32f, 1.08f, 0.12f), Tuck, V(-0.1f, 1.0f, 0.42f), Through, V(-0.18f, 0, 0.12f), V(0.19f, 0, 0.22f), 0, 0)));
+
+        // A skyball is hit from below: the arm swings like a pendulum with a loose fist, and the whole body goes up after the ball.
+        static readonly Hold Hang = new Hold(new Vector3(0.5f, 0.1f, -1), new Vector3(-0.3f, 0.2f, 1), 0, 1.0f);
+        static readonly Hold Pendulum = new Hold(new Vector3(0.6f, -0.2f, -1), new Vector3(-0.2f, 0.6f, 1), -0.1f, 1.1f);
+        static readonly Hold Skyward = new Hold(new Vector3(0.8f, -0.4f, 0.1f), new Vector3(-0.4f, 0.1f, -1), 0, 0.8f);
+
+        /// <summary>The low toss of a skyball. Seconds since the button went down.</summary>
+        public static readonly Motion LowToss = new Motion(
+            (0, Body(V(0, 0.93f, -0.02f), V(0, 1.46f, 0.12f), 0.1f, V(-0.09f, 0.82f, 0.43f), Lift, V(0.27f, 0.9f, 0.16f), Hang, V(-0.15f, 0, 0.16f), Rear, 0, 0)),
+            (0.2f, Body(V(0, 0.9f, -0.04f), V(0, 1.4f, 0.15f), 0.25f, V(-0.09f, 0.78f, 0.43f), Lift, V(0.33f, 0.78f, -0.1f), Hang, Front, Rear, 0, 0)),
+            (0.45f, Body(V(0, 0.87f, -0.06f), V(0, 1.36f, 0.16f), 0.48f, V(-0.09f, 0.93f, 0.43f), Lift, V(0.36f, 0.86f, -0.46f), Hang, Front, Rear, 0, 0.05f)),
+            (0.72f, Body(V(0, 0.83f, -0.05f), V(0, 1.31f, 0.18f), 0.58f, V(-0.2f, 1.02f, 0.44f), Lift, V(0.36f, 0.95f, -0.56f), Hang, Front, Rear, 0, 0.1f)),
+            (1.0f, Body(V(0, 0.82f, -0.04f), V(0, 1.3f, 0.18f), 0.6f, V(-0.22f, 1.02f, 0.42f), Lift, V(0.36f, 0.96f, -0.57f), Hang, Front, Rear, 0, 0.1f)));
+
+        /// <summary>The swing of a skyball. The clock is in seconds, and 0 is touching the ball.</summary>
+        public static readonly Motion Under = new Motion(
+            (-Match.ServeSwingSeconds, LowToss.At(0.72f)),
+            (-0.07f, Body(V(0, 0.83f, 0), V(0, 1.31f, 0.2f), 0.25f, V(-0.3f, 1.02f, 0.34f), Loose, V(0.3f, 0.64f, -0.16f), Pendulum, Front, Rear, 0, 0.3f)),
+            (0, Body(V(0, 0.88f, 0.05f), V(0, 1.38f, 0.18f), 0, V(-0.34f, 1.02f, 0.22f), Loose, V(0.13f, 0.87f, 0.36f), Pendulum, Front, Rear, 0, 0.5f)),
+            (0.09f, Body(V(0, 0.96f, 0.1f), V(0, 1.51f, 0.12f), -0.2f, V(-0.36f, 1.05f, 0.1f), Loose, V(0.08f, 1.6f, 0.56f), Pendulum, Front, Rear + V(0, 0.02f, 0.02f), 0.2f, 0.7f)),
+            (0.2f, Body(V(0, 1.0f, 0.12f), V(0, 1.58f, 0.05f), -0.3f, V(-0.38f, 1.06f, 0.02f), Loose, V(0.1f, 2.16f, 0.34f), Skyward, Front, V(0.19f, 0.04f, -0.12f), 0.35f, 0.75f)),
+            (0.42f, Body(V(0, 1.0f, 0.12f), V(0, 1.58f, 0.02f), -0.28f, V(-0.36f, 1.04f, 0.04f), Loose, V(0.14f, 2.2f, 0.2f), Skyward, Front, V(0.19f, 0.03f, -0.1f), 0.3f, 0.7f)),
+            (0.75f, Body(V(0, 0.92f, 0.03f), V(0, 1.46f, 0.12f), -0.05f, V(-0.3f, 1.04f, 0.22f), Loose, V(0.26f, 1.1f, 0.36f), Loose, V(-0.18f, 0, 0.12f), V(0.19f, 0, 0.02f), 0, 0)));
     }
 
     /// <summary>

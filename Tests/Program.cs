@@ -239,6 +239,7 @@ static class Program
         if (args.Length > 1 && args[0] == "film") { Poses.Film(args[1], 30, args.Length > 2 ? CameraAngle.Side : CameraAngle.Behind); return 0; }
         if (args.Length > 0 && args[0] == "clipping") { Clipping.Report(); return 0; }
         if (args.Length > 2 && args[0] == "sheet") { Poses.Sheet(args[1], args[2]); return 0; }
+        if (args.Length > 0 && args[0] == "serves") { MoveTests.ServeTable(); return 0; }
         if (args.Length > 6 && args[0] == "strip") { Poses.Strip(args[1], args[2], Enum.Parse<Touch>(args[3]), int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), args.Length > 7 ? int.Parse(args[7]) : 0); return 0; }
         if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
         ScreenTests.Run(Check);

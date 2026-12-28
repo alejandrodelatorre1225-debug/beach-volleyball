@@ -53,6 +53,8 @@ namespace Volleyball.Core
         public float RunAssist = 0.85f;
 
         readonly Player only;
+        /// <summary>The person's own character. Set in a career, where playing as only one player always means this one.</summary>
+        public Player Own;
 
         /// <param name="only">The one player this person controls, when a friend controls the other. Leave out to play both.</param>
         public HumanTeam(Match match, int team, int seed, Player only = null)
@@ -171,6 +173,11 @@ namespace Volleyball.Core
             }
             wasServing = serving;
 
+            if (OnePlayer && Own != null)
+            {
+                Active = Own;
+                return;
+            }
             if (switchPressed)
             {
                 // Picking a player means the person wants to stay there, so the teammate covers the rest of the rally.

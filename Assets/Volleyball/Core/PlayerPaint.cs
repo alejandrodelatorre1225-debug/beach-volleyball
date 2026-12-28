@@ -19,6 +19,7 @@ namespace Volleyball.Core
             // Big hair is flattened to a shorter style under a cap.
             if ((cap || p.Head == HeadStyle.PartyHat) && hair == HairStyle.Afro) hair = HairStyle.Curly;
             if ((cap || p.Head == HeadStyle.PartyHat) && hair == HairStyle.Mohawk) hair = HairStyle.Buzz;
+            if (p.Head == HeadStyle.PartyHat && hair == HairStyle.Swept) hair = HairStyle.Short;
             if (hair > HairStyle.Buzz) files.Add($"{sex}-{(cap ? "under" : "hair")}-{hair.ToString().ToLowerInvariant()}");
             if (p.Head >= HeadStyle.PartyHat) files.Add($"{sex}-hat-{Hat(p.Head)}");
             else if (cap) files.Add($"{sex}-cap-{(p.Head == HeadStyle.Cap ? "front" : "back")}");
@@ -50,14 +51,21 @@ namespace Volleyball.Core
 
         static string Shirt(ShirtStyle style) => style == ShirtStyle.Tank ? "tank" : style == ShirtStyle.TShirt ? "tee" : "long";
 
+        // Where the shapes are in the model files. The order is SHAPES in Tools/Players/build_parts.py.
+        static readonly int[] FaceShapes = { 2, 3, 4, 7, 13, 14 }, HeadShapes = { 6, 9, 5, 10, 11, 12 };
+
         /// <summary>How much of each shape in the model to mix in.</summary>
         public static float[] Shape(CustomPlayer p)
         {
             float[] face = Palette.Faces[p.Face];
-            var amounts = new float[2 + face.Length];
+            var amounts = new float[15];
             amounts[0] = Math.Max(0, -p.Build) / 5f;
-            amounts[1] = Math.Max(0, p.Build) / 5f;
-            face.CopyTo(amounts, 2);
+            // Strong is all muscle. Bulky adds weight on top of it.
+            float bulk = Math.Max(0, p.Build - CustomPlayer.Strongest) / (float)(CustomPlayer.MostBuild - CustomPlayer.Strongest);
+            amounts[1] = Math.Clamp(p.Build / (float)CustomPlayer.Strongest, 0, 1) * (1 - bulk);
+            amounts[8] = bulk;
+            for (int i = 0; i < face.Length; i++) amounts[FaceShapes[i]] = face[i];
+            if (p.HeadShape != HeadShape.Classic) amounts[HeadShapes[(int)p.HeadShape - 1]] = 0.95f;
             return amounts;
         }
 

@@ -70,6 +70,14 @@ namespace Volleyball.Core
         /// <summary>The pass or set this player is about to make, is making or has just made.</summary>
         public readonly Receive Receive = new Receive();
 
+        /// <summary>The serve this player picked. They keep it until they pick another.</summary>
+        public ServeKind Serve { get; internal set; }
+
+        /// <summary>True while this player waits at the net to block, with the ball on the other side.</summary>
+        public bool Guarding { get; internal set; }
+        /// <summary>From 0 to 1 as the hit they might block gets close.</summary>
+        public float GuardLoad { get; internal set; }
+
         internal bool PassArmed;
         internal float PassPressTime;
         internal bool AttackLoading;

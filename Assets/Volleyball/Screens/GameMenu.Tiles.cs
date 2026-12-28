@@ -151,8 +151,7 @@ namespace Volleyball.Screens
             Roster.Career = Career.Player;
             Roster.Refresh();
             ListPlayers();
-            CareerChanged?.Invoke();
-            Build(Career.Player);
+            Build(Career.Player, true);
         }
 
         PlayerCard Partner => Roster.Find(Career.Partner) ?? Roster.Players[3];

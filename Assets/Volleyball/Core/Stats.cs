@@ -40,9 +40,15 @@ namespace Volleyball.Core
         public float BlockHalfWidth => Lerp(0.25f, 0.5f, N(Blocking));
         public float BlockStrength => N(Blocking);
 
+        /// <summary>A jump serve takes legs, and a skyball takes touch.</summary>
+        public const int JumpServeNeeds = 75, SkyServeNeeds = 80;
+        public bool Can(ServeKind serve) => serve == ServeKind.Standing || (serve == ServeKind.Jump ? Jump >= JumpServeNeeds : Accuracy >= SkyServeNeeds);
+
         /// <summary>Better skill gives a wider timing window.</summary>
         public static float WindowScale(int rating) => Lerp(0.75f, 1.3f, N(rating));
     }
+
+    public enum ServeKind { Standing, Jump, Sky }
 
     public enum Grade { Perfect, Good, Okay, Bad }
 

@@ -63,7 +63,7 @@ namespace Volleyball.Game
             return Task.Run(() =>
             {
                 var parts = new List<Part>();
-                string body = $"{player.HeightCm} {player.Build} {player.Face}";
+                string body = $"{player.HeightCm} {player.Build} {player.Face} {player.HeadShape}";
                 float[] shape = PlayerPaint.Shape(player);
                 foreach ((string file, PlayerModel model, Picture from) in sources)
                 {

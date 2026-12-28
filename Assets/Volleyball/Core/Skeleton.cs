@@ -133,12 +133,15 @@ namespace Volleyball.Core
             var want = new Vector2(ball.X - place.X, ball.Z - place.Z);
             bool faceNet = p.Pose == Pose.AttackLoad || p.Pose == Pose.Swing || p.Pose == Pose.Block
                 || p.Pose == Pose.ServeReady || p.Pose == Pose.ServeLoad || p.Pose == Pose.Serve;
+            bool guarding = p.Guarding && mood == Mood.Playing;
             if (faceNet || want.Length() < 0.5f) want = new Vector2(0, net);
+            // Square to the net, only a little toward the ball.
+            else if (guarding) want = new Vector2(Math.Clamp(want.X, -1, 1) * 0.35f, net);
             if (p.Lying) want = p.DiveWay;     // and stays that way until they get up
             if (IsReceiving(p)) want = p.Receive.Facing;
             if (p.Stats != styleOf) (styleOf, Style) = (p.Stats, MoveStyle.Of(p.Stats));
             float wantYaw = MathF.Atan2(want.X, want.Y);
-            if (p.Pose == Pose.Ready && !p.Airborne) wantYaw += TurnToRun(p, wantYaw, mood);
+            if (p.Pose == Pose.Ready && !p.Airborne && !guarding) wantYaw += TurnToRun(p, wantYaw, mood);
             if (!faced || p.Pose == Pose.ServeReady) yaw = MathF.Atan2(0, net);
             faced = true;
             // The short way round.
@@ -149,6 +152,8 @@ namespace Volleyball.Core
             if (mood != moodBefore && (mood == Mood.Happy || mood == Mood.Sad)) moods++;
             moodTime = mood == moodBefore ? moodTime + dt : 0;
             moodBefore = mood;
+
+            float bulk = Math.Clamp((p.Stats.Build - 0.6f) / 0.4f, 0, 1);
 
             // The ball as the player sees it: how far to the side, up and in front.
             Vector3 toBall = ball - place;
@@ -163,7 +168,18 @@ namespace Volleyball.Core
             void Both(Hold h) => wantHoldL = wantHoldR = h;
             float speed = 14, wantTwist = 0, stance = 0.23f, wantHop = 0;
             float? tilt = null;         // where the head looks, up or down, when it isn't at the ball
-            if (p.Pose == Pose.Ready && mood != Mood.Playing)
+            if (guarding)
+            {
+                // Waiting to block: hands in front of the chest with the palms to the net, lower in the knees as the hit gets close.
+                float load = Smooth(p.GuardLoad);
+                wantPelvis = new Vector3(0, 0.90f - 0.10f * load + breath, -0.05f - 0.04f * load);
+                wantNeck = new Vector3(0, 1.46f - 0.11f * load + breath, 0.07f + 0.05f * load);
+                left = new Vector3(-0.25f, 1.30f - 0.07f * load + breath, 0.33f);
+                right = new Vector3(0.25f, 1.30f - 0.07f * load + breath, 0.33f);
+                Both(new Hold(new Vector3(0.45f, -1, -0.1f), new Vector3(0, -0.6f, 1), -1.02f, 0.12f));
+                stance = 0.25f;
+            }
+            else if (p.Pose == Pose.Ready && mood != Mood.Playing)
             {
                 // Between rallies: stand up straight with the arms hanging, celebrate, or show it hurts.
                 speed = 7;
@@ -218,7 +234,7 @@ namespace Volleyball.Core
                         break;
                     case 3:     // Points to the sky, with a hand on the heart.
                         right = new Vector3(0.20f, 2.20f, 0.16f);
-                        left = new Vector3(0.03f, 1.36f, 0.262f);
+                        left = new Vector3(0.03f, 1.36f, 0.262f + 0.045f * bulk);
                         wantHoldR = new Hold(new Vector3(0.7f, -0.3f, 0.2f), new Vector3(-0.3f, 0, 1), 0, 0.12f);
                         wantHoldL = new Hold(new Vector3(0.7f, -0.8f, 0.2f), new Vector3(-0.1f, 0, -1), 0, 0.15f);
                         tilt = 0.7f;
@@ -310,8 +326,10 @@ namespace Volleyball.Core
                     speed = 15;
                     wantPelvis = new Vector3(0, 0.98f, -0.03f);
                     wantNeck = new Vector3(0, 1.55f, 0.02f);
-                    left = new Vector3(-0.17f, 2.36f, 0.2f);
-                    right = new Vector3(0.17f, 2.36f, 0.2f);
+                    // Straight up in front of the face, then over the net at the top of the jump.
+                    float over = Smooth(1 - p.VerticalSpeed / 2.2f) * Smooth(1 + (p.VerticalSpeed + 1.2f) / 1.5f);
+                    left = new Vector3(-0.17f, 2.37f - 0.04f * over, 0.18f + 0.2f * over);
+                    right = new Vector3(0.17f, 2.37f - 0.04f * over, 0.18f + 0.2f * over);
                     Both(new Hold(new Vector3(0.8f, -0.2f, 0.3f), new Vector3(0, -0.15f, 1), 0.3f, 0.06f));
                     break;
                 case Pose.Dive:
@@ -342,6 +360,12 @@ namespace Volleyball.Core
                 float rising = Math.Clamp(p.VerticalSpeed / 3f, -1, 1);
                 wantFootL = new Vector3(-0.15f, 0.1f + 0.06f * rising, -0.12f - 0.16f * rising);
                 wantFootR = new Vector3(0.15f, 0.06f, -0.04f - 0.1f * rising);
+                if (p.Pose == Pose.Block)
+                {
+                    // A blocker goes straight up and down, with long legs.
+                    wantFootL = new Vector3(-0.14f, -0.09f + 0.03f * rising, -0.05f - 0.07f * rising);
+                    wantFootR = new Vector3(0.15f, -0.1f, -0.02f - 0.07f * rising);
+                }
                 wantToeL = wantToeR = 0.75f;
             }
             else if (wantHop > 0.02f || hop > 0.04f)
@@ -361,7 +385,7 @@ namespace Volleyball.Core
                 // Small steps keep the hands ready. Walks swing them loosely, and runs pump them with the elbows bent.
                 bool playing = mood == Mood.Playing;
                 if (mood == Mood.Happy || mood == Mood.Sad) return;
-                float free = gait.Moving * (playing ? Smooth((v.Length() - 1.6f) / 1.8f) : 1), run = gait.Running;
+                float free = guarding ? 0 : gait.Moving * (playing ? Smooth((v.Length() - 1.6f) / 1.8f) : 1), run = gait.Running;
                 // Leaning into the run, and against a sudden start or stop.
                 Vector3 lean = going * (0.02f * Style.Lean) + push * 0.0045f;
                 if (lean.Length() > 0.2f) lean *= 0.2f / lean.Length();
@@ -376,7 +400,8 @@ namespace Volleyball.Core
                     float s = MathF.Cos(2 * MathF.PI * phase) * Style.ArmSwing * Math.Clamp(along / Math.Max(v.Length(), 0.3f) + 0.25f, 0.3f, 1), wide = Style.ArmWidth;
                     var walk = new Vector3((0.27f * wide - 0.03f * s) * side, 0.83f + 0.04f * s * s + 0.03f * s, 0.07f + 0.2f * s);
                     var sprint = new Vector3((Math.Max(0.25f * wide, 0.255f) - 0.06f * Math.Max(s, 0) + 0.02f * Math.Max(-s, 0)) * side, 1.10f + 0.17f * s, 0.20f + 0.26f * s);
-                    return Vector3.Lerp(walk, sprint, run);
+                    // A big chest pushes the arms out.
+                    return Vector3.Lerp(walk, sprint + new Vector3(0.055f * side, 0, 0.03f) * bulk, run);
                 }
                 const float moment = 0.004f;
                 float now = gait.Phase, later = now + moment * gait.Rate;
@@ -403,18 +428,34 @@ namespace Volleyball.Core
             speed *= 1.7f;      // a smooth start costs a little time, so chase harder to arrive at the same moment
             landed += dt;
             if (landed < 0.3f) speed = Math.Min(speed, 11);
-            Motion motion = p.Pose == Pose.AttackLoad || p.Pose == Pose.Swing ? Swings.Hit
-                : p.Pose == Pose.ServeLoad || p.Pose == Pose.ServeReady ? Swings.Toss
-                : p.Pose == Pose.Serve ? Swings.Serve : null;
-            if (motion == Swings.Toss || motion == Swings.Serve) walking = false;
+            bool tossing = p.Pose == Pose.ServeLoad || p.Pose == Pose.ServeReady, under = p.Serve == ServeKind.Sky;
+            // A jump serve is a hit with a toss before it.
+            bool jumpServe = p.Serve == ServeKind.Jump && (p.Pose == Pose.ServeLoad || p.Pose == Pose.Serve);
+            Motion motion = p.Pose == Pose.AttackLoad || p.Pose == Pose.Swing || jumpServe ? Swings.Hit
+                : tossing ? under ? Swings.LowToss : Swings.Toss
+                : p.Pose == Pose.Serve ? under ? Swings.Under : Swings.Serve : null;
+            if (motion != null && motion != Swings.Hit && !(p.Pose == Pose.ServeReady && v.Length() > 0.15f)) walking = false;
             if (motion != null)
             {
                 const float moment = 0.004f;
                 float time = p.Pose == Pose.ServeReady ? 0 : p.PoseTimer - behind + 0.012f;   // a touch early, for the body to keep up
-                float Clock(float seconds) => motion == Swings.Hit ? Beat(seconds, p.JumpSeconds) : seconds;
+                float jump = jumpServe ? Match.ServeAirTime(p) : p.JumpSeconds, letGo = 0;
+                if (jumpServe && p.Pose == Pose.ServeLoad)
+                {
+                    letGo = Match.TossLetGo(p);
+                    time -= Match.ServeContact(ServeKind.Jump);
+                }
+                float Clock(float seconds) => motion == Swings.Hit ? Beat(seconds, jump) : seconds;
+                Shape Moment(float seconds)
+                {
+                    Shape s = motion.At(Clock(seconds));
+                    if (letGo <= 0) return s;
+                    float since = seconds + Match.ServeContact(ServeKind.Jump);
+                    return Shape.Mix(Swings.Toss.At(since * 0.9f), s, Smooth((since - letGo) / 0.18f));
+                }
                 Shape legs = shape;
-                shape = motion.At(Clock(time));
-                shapeSpeed = (motion.At(Clock(time + moment)) - shape) * (1 / moment);
+                shape = Moment(time);
+                shapeSpeed = (Moment(time + moment) - shape) * (1 / moment);
                 if (motion == Swings.Hit)
                 {
                     // The legs run up by themselves, then the last step plants for the jump.
@@ -427,12 +468,12 @@ namespace Volleyball.Core
                     shapeSpeed.FootL *= own;
                     shapeSpeed.FootR *= own;
                 }
-                if (motion != Swings.Toss)
+                if (!tossing || jumpServe)
                 {
                     // Steer the hand to where the ball is. After the hit it carries on along the same line.
                     if (time <= 0)
                     {
-                        reach = near + new Vector3(0, -0.02f, -0.1f) - motion.At(0).Right;
+                        reach = near + (under && !jumpServe && p.Pose == Pose.Serve ? new Vector3(0, -0.13f, -0.03f) : new Vector3(0, -0.02f, -0.1f)) - motion.At(0).Right;
                         if (reach.Length() > 0.32f) reach *= 0.32f / reach.Length();
                     }
                     float close = time <= 0 ? Smooth(1.15f + time / 0.12f) : Smooth(1 - time / 0.25f);
@@ -555,6 +596,7 @@ namespace Volleyball.Core
         float takeClock, takeHold, warned;       // warned: how long the player has seen this ball coming
         bool overhead;
         Vector3 takeSpot, sent;         // where the ball is touched and which way it goes, as the player sees them
+        float holding;                  // how firmly the hands follow the ball right now
         float power;                    // 0 for a floating ball, up to 1 for a hard-driven one
 
         /// <summary>Mixes in a bump or a set, moved to where the ball is coming down.</summary>
@@ -660,11 +702,17 @@ namespace Volleyball.Core
         void TouchBall(Vector3 near, Vector3 leftBefore, float dt)
         {
             const float ahead = 0.11f;
-            if (taking < 0.3f || takeClock < -ahead || takeClock > takeHold) return;
+            if (taking < 0.3f || takeClock < -ahead || takeClock > takeHold)
+            {
+                holding = 0;
+                return;
+            }
             (Vector3 left, Vector3 right) = HandsFor(takeClock < 0 ? takeSpot : near, body.Neck);
             float hold = Smooth(1 + takeClock / ahead) * Smooth((taking - 0.3f) / 0.4f) * Smooth(warned / 0.2f);
             // A ball out of reach isn't chased.
             hold *= Smooth((0.6f - Vector3.Distance(right, body.Right)) / 0.25f);
+            // Even in a hurry, arms don't snap into place.
+            hold = holding = Math.Min(hold, holding + 14 * dt);
             body.Left = Vector3.Lerp(body.Left, left, hold);
             body.Right = Vector3.Lerp(body.Right, right, hold);
             if (dt <= 0 || takeClock <= 0) return;
