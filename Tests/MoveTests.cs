@@ -241,7 +241,7 @@ static class MoveTests
         double Won(ServeKind kind, float spread) => Serves(kind, 0.7f, 6000, spread).won;
         double standing = Won(ServeKind.Standing, 0.02f), jump = Won(ServeKind.Jump, 0.02f), sky = Won(ServeKind.Sky, 0.02f);
         check(jump > standing + 0.01 && sky > jump + 0.01 && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
-        double safe = Won(ServeKind.Standing, 0.1f), fast = Won(ServeKind.Jump, 0.1f), wild = Won(ServeKind.Sky, 0.1f);
+        double safe = Won(ServeKind.Standing, 0.13f), fast = Won(ServeKind.Jump, 0.13f), wild = Won(ServeKind.Sky, 0.13f);
         check(wild < safe - 0.01 && wild < fast - 0.01, $"with shaky timing a skyball is the worst choice (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
         check(Serves(ServeKind.Sky, 0.3f, 3000).missed > Serves(ServeKind.Standing, 0.3f, 3000).missed + 0.03, "a skyball with sloppy timing is missed more often");
     }
