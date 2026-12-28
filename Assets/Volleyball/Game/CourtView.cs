@@ -49,7 +49,7 @@ namespace Volleyball.Game
             {
                 GameObject pole = Materials.Shape(PrimitiveType.Cylinder, parent, post, "Post");
                 pole.transform.localPosition = new Vector3(side * 5f, 1.3f, 0);
-                pole.transform.localScale = new Vector3(0.14f, 1.3f, 0.14f);
+                pole.transform.localScale = new Vector3(0.07f, 1.3f, 0.07f);     // slim, so the near one hides little from the side camera
                 Box(parent, "Rope", new Vector3(side * 4.62f, top - 0.04f, 0), new Vector3(0.75f, 0.015f, 0.015f), cord);
                 Box(parent, "Antenna", new Vector3(side * Court.HalfWidth, bottom + 0.9f, 0), new Vector3(0.02f, 1.8f, 0.02f), antenna);
             }
