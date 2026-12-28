@@ -7,7 +7,7 @@ using Volleyball.Core;
 // Checks the player models and the animation that moves them.
 static class ModelTests
 {
-    static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "../../../../Assets/Volleyball/Resources/Players");
+    public static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "../../../../Assets/Volleyball/Resources/Players");
 
     public static PlayerModel Load(string id) => PlayerModel.Read(File.ReadAllBytes(Path.Combine(Folder, id + "-model.bytes")));
 
@@ -57,7 +57,7 @@ static class ModelTests
         var match = new Match(new[] { 0, 1, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), 8);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();
         var models = match.Players.Select(p => Load(p.Stats.Name)).ToArray();
-        var bodies = match.Players.Select((p, i) => new Skeleton(p.Stats.HeightMeters, models[i].Rest)).ToArray();
+        var bodies = match.Players.Select((p, i) => new Skeleton(p.Stats.HeightMeters, models[i].Rest) { Hips = models[i].Hips() }).ToArray();
         (Bone, Bone)[] limbs = { (Bone.UpperArmL, Bone.ForearmL), (Bone.ForearmR, Bone.HandR), (Bone.ThighL, Bone.ShinL), (Bone.ShinR, Bone.FootR), (Bone.Spine, Bone.Chest) };
         float stretch = 0, lowest = 1, reach = 0, planted = 0;
         int touches = 0, standing = 0;
@@ -135,7 +135,7 @@ static class ModelTests
         // One player wins point after point. Each time looks different, and the arms never come apart.
         var winner = new Player(0, 0, Roster.Players[0].Stats);
         var poses = new System.Collections.Generic.List<(Vector3 left, Vector3 right)>();
-        var party = new Skeleton(winner.Stats.HeightMeters, models[0].Rest);
+        var party = new Skeleton(winner.Stats.HeightMeters, models[0].Rest) { Hips = models[0].Hips() };
         for (int i = 0; i < Skeleton.Celebrations; i++)
         {
             for (int t = 0; t < 60; t++) party.Update(winner, new Vector3(0, 1, 5), Match.TickSeconds, Mood.Playing);
@@ -152,9 +152,11 @@ static class ModelTests
         float alike = Enumerable.Range(0, poses.Count).SelectMany(a => Enumerable.Range(0, a).Select(b => Vector3.Distance(poses[a].left, poses[b].left) + Vector3.Distance(poses[a].right, poses[b].right))).Min();
         check(alike > 0.08f, $"nine wins in a row bring nine different celebrations (the closest two are {alike * 100:0} cm apart)");
 
+        Clipping.Check(check);
+
         // Faces work: a player blinks now and then, grits their teeth in a hit and smiles after a point.
         var hitter = new Player(1, 0, Roster.Players[0].Stats);
-        var face = new Skeleton(hitter.Stats.HeightMeters, models[0].Rest);
+        var face = new Skeleton(hitter.Stats.HeightMeters, models[0].Rest) { Hips = models[0].Hips() };
         float Most(FaceMove move, int ticks, Mood mood)
         {
             float top = 0;

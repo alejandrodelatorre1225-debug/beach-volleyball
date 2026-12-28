@@ -9,7 +9,7 @@ static class Poses
     {
         var match = new Match(Roster.Players.Take(4).Select(c => c.Stats).ToArray(), 3);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();
-        var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest)).ToArray();
+        var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest) { Hips = ModelTests.Load(p.Stats.Name).Hips() }).ToArray();
         var seen = new System.Collections.Generic.HashSet<string>();
         var held = new float[4];
         var last = new Pose[4];
@@ -41,7 +41,7 @@ static class Poses
         {
             PlayerStats stats = Roster.Find(id).Stats;
             var p = new Player(0, 0, stats) { Pose = pose, PoseTimer = timer, Velocity = new System.Numerics.Vector2(0, forward), VerticalSpeed = rising };
-            var body = new Skeleton(stats.HeightMeters, ModelTests.Load(id).Rest) { FirstCelebration = first };
+            var body = new Skeleton(stats.HeightMeters, ModelTests.Load(id).Rest) { FirstCelebration = first, Hips = ModelTests.Load(id).Hips() };
             for (float t = 0; t < seconds; t += Match.TickSeconds)
             {
                 p.Position = new System.Numerics.Vector3(0, height, 0);
@@ -72,7 +72,7 @@ static class Poses
     {
         PlayerStats stats = Roster.Find(id).Stats;
         var p = new Player(0, 0, stats);
-        var body = new Skeleton(stats.HeightMeters, ModelTests.Load(id).Rest);
+        var body = new Skeleton(stats.HeightMeters, ModelTests.Load(id).Rest) { Hips = ModelTests.Load(id).Hips() };
         using var file = new StreamWriter(path);
         for (int t = 0; t < 240 + step * 7; t++)
         {
@@ -90,7 +90,7 @@ static class Poses
         var match = new Match(new[] { Roster.Find(id).Stats }.Concat(Roster.Players.Take(3).Select(c => c.Stats)).ToArray(), 5);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
         var p = match.Players[0];
-        var body = new Skeleton(p.Stats.HeightMeters, ModelTests.Load(id).Rest);
+        var body = new Skeleton(p.Stats.HeightMeters, ModelTests.Load(id).Rest) { Hips = ModelTests.Load(id).Hips() };
         var inputs = new PlayerInput[4];
         var frames = new System.Collections.Generic.List<(System.Numerics.Vector3[], System.Numerics.Quaternion[], System.Numerics.Vector3, System.Numerics.Vector3)>();
         System.Numerics.Vector2 facing = default;
@@ -120,7 +120,7 @@ static class Poses
     {
         var match = new Match(new[] { 1, 0, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), 12, 21);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
-        var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest)).ToArray();
+        var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest) { Hips = ModelTests.Load(p.Stats.Name).Hips() }).ToArray();
         var inputs = new PlayerInput[4];
         var camera = new MatchCamera { Angle = angle };
         using var file = new StreamWriter(path);

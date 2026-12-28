@@ -79,6 +79,23 @@ namespace Volleyball.Core
             return model;
         }
 
+        /// <summary>How far hips and thighs, clothes included, reach out from the leg bone: X to the side and Y to the front or back, in metres.</summary>
+        public Vector2 Hips()
+        {
+            var most = new Vector2(0.05f, 0.05f);
+            for (int i = 0; i < Points.Length; i++)
+            {
+                var bone = (Bone)Bones[i * 4];
+                if (bone != Bone.Pelvis && bone != Bone.ThighL && bone != Bone.ThighR) continue;
+                Vector3 p = Points[i], hip = Rest[(int)(p.X < 0 ? Bone.ThighL : Bone.ThighR)], knee = Rest[(int)(p.X < 0 ? Bone.ShinL : Bone.ShinR)];
+                float down = (hip.Y - p.Y) / (hip.Y - knee.Y);
+                if (down < -0.25f || down > 0.6f) continue;
+                Vector3 leg = hip + (knee - hip) * down;
+                most = Vector2.Max(most, new Vector2((p.X - leg.X) * Math.Sign(p.X), Math.Abs(p.Z - leg.Z)));
+            }
+            return most;
+        }
+
         public int ShapeCount => changes.Length;
 
         /// <summary>A copy with some of each shape mixed in, scaled to a height in metres.</summary>

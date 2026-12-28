@@ -61,6 +61,7 @@ namespace Volleyball.Core
         Vector3 reach;              // how far the hitting hand moves from its usual path to meet the ball
         bool flying;                // whether the player was in the air a moment ago, and how fast they were falling
         float falling, landed = 1;
+        float idle;                 // 1 when the arms only hang or swing with the steps
         Mood moodBefore;
         float moodTime;
         int moods;                  // how many times this player has celebrated or been let down
@@ -68,6 +69,8 @@ namespace Volleyball.Core
         public const int Celebrations = 9, Letdowns = 4;
         /// <summary>Which celebration comes first. Each one after it is different.</summary>
         public int FirstCelebration;
+        /// <summary>From PlayerModel.Hips. Hanging hands stay clear of this much around the legs.</summary>
+        public Vector2 Hips;
         /// <summary>Stops the breathing and swaying.</summary>
         public bool Still;
 
@@ -167,9 +170,9 @@ namespace Volleyball.Core
                 float sway = MathF.Sin(clock * 0.8f + p.Id) * 0.012f;
                 wantPelvis = new Vector3(0.025f + sway, 0.983f + breath * 0.3f, 0);
                 wantNeck = new Vector3(sway * 0.5f, 1.565f + breath, 0.005f);
-                left = new Vector3(-0.255f, 0.815f + breath, 0.04f);
-                right = new Vector3(0.255f, 0.815f + breath, 0.055f);
-                Both(new Hold(new Vector3(0.35f, -0.2f, -1), new Vector3(-1, 0, -0.35f), 0.05f, 0.38f));
+                left = new Vector3(-0.27f, 0.825f + breath, 0.03f);
+                right = new Vector3(0.27f, 0.825f + breath, 0.045f);
+                Both(new Hold(new Vector3(0.35f, -0.2f, -1), new Vector3(-0.7f, 0, -0.7f), 0.05f, 0.25f));
                 stance = 0.15f;
                 if (mood == Mood.Happy) Celebrate();
                 else if (mood == Mood.Sad) LetDown();
@@ -215,7 +218,7 @@ namespace Volleyball.Core
                         break;
                     case 3:     // Points to the sky, with a hand on the heart.
                         right = new Vector3(0.20f, 2.20f, 0.16f);
-                        left = new Vector3(0.04f, 1.36f, 0.21f);
+                        left = new Vector3(0.03f, 1.36f, 0.262f);
                         wantHoldR = new Hold(new Vector3(0.7f, -0.3f, 0.2f), new Vector3(-0.3f, 0, 1), 0, 0.12f);
                         wantHoldL = new Hold(new Vector3(0.7f, -0.8f, 0.2f), new Vector3(-0.1f, 0, -1), 0, 0.15f);
                         tilt = 0.7f;
@@ -278,22 +281,22 @@ namespace Volleyball.Core
                     case 1:     // Hands on the knees.
                         wantPelvis = new Vector3(0, 0.84f, -0.16f);
                         wantNeck = new Vector3(0, 1.27f + breath, 0.26f);
-                        left = new Vector3(-0.22f, 0.63f, 0.22f);
-                        right = new Vector3(0.22f, 0.63f, 0.22f);
+                        left = new Vector3(-0.22f, 0.66f, 0.27f);
+                        right = new Vector3(0.22f, 0.66f, 0.27f);
                         Both(new Hold(new Vector3(1, 0, -0.2f), new Vector3(-0.2f, -0.6f, -0.8f), -0.35f, 0.5f));
                         stance = 0.24f;
                         tilt = -0.35f;
                         break;
                     case 2:     // Hands on the head.
                         wantNeck = new Vector3(0, 1.54f + breath, -0.02f);
-                        left = new Vector3(-0.10f, 1.85f, -0.01f);
-                        right = new Vector3(0.10f, 1.85f, -0.01f);
-                        Both(new Hold(new Vector3(1, -0.05f, 0.25f), new Vector3(-0.6f, -0.8f, 0), 0.25f, 0.35f));
+                        left = new Vector3(-0.13f, 1.91f, -0.01f);
+                        right = new Vector3(0.13f, 1.91f, -0.01f);
+                        Both(new Hold(new Vector3(1, -0.05f, 0.25f), new Vector3(-0.6f, -0.8f, 0), 0.1f, 0.2f));
                         tilt = 0.05f;
                         break;
                     default:    // Hands on the hips.
-                        left = new Vector3(-0.17f, 1.02f + breath, 0.07f);
-                        right = new Vector3(0.17f, 1.02f + breath, 0.07f);
+                        left = new Vector3(-0.235f, 1.02f + breath, 0.07f);
+                        right = new Vector3(0.235f, 1.02f + breath, 0.07f);
                         Both(new Hold(new Vector3(1, 0.1f, -0.35f), new Vector3(-1, -0.2f, 0), 0.5f, 0.5f));
                         wantPelvis.X += 0.02f;
                         tilt = -0.2f;
@@ -372,7 +375,7 @@ namespace Volleyball.Core
                     // 1 is all the way in front and -1 all the way back.
                     float s = MathF.Cos(2 * MathF.PI * phase) * Style.ArmSwing * Math.Clamp(along / Math.Max(v.Length(), 0.3f) + 0.25f, 0.3f, 1), wide = Style.ArmWidth;
                     var walk = new Vector3((0.27f * wide - 0.03f * s) * side, 0.83f + 0.04f * s * s + 0.03f * s, 0.07f + 0.2f * s);
-                    var sprint = new Vector3((0.25f * wide - 0.075f * Math.Max(s, 0) + 0.02f * Math.Max(-s, 0)) * side, 1.10f + 0.17f * s, 0.20f + 0.26f * s);
+                    var sprint = new Vector3((Math.Max(0.25f * wide, 0.255f) - 0.06f * Math.Max(s, 0) + 0.02f * Math.Max(-s, 0)) * side, 1.10f + 0.17f * s, 0.20f + 0.26f * s);
                     return Vector3.Lerp(walk, sprint, run);
                 }
                 const float moment = 0.004f;
@@ -381,7 +384,7 @@ namespace Volleyball.Core
                 right = Vector3.Lerp(right, HandAt(now, 1), free);
                 leftSpeed = (HandAt(later + 0.5f, -1) - HandAt(now + 0.5f, -1)) * (free / moment);
                 rightSpeed = (HandAt(later, 1) - HandAt(now, 1)) * (free / moment);
-                var loose = new Hold(new Vector3(0.3f, -0.25f, -1), new Vector3(-1, 0, -0.25f), 0.05f, 0.5f);
+                var loose = new Hold(new Vector3(0.3f, -0.25f, -1), new Vector3(-0.7f, 0, -0.7f), 0.05f, 0.25f);
                 var pumping = new Hold(new Vector3(0.3f, -0.55f, -1), new Vector3(-1, 0, 0.1f), 0, 0.95f);
                 Hold swinging = Hold.Mix(loose, pumping, run);
                 wantHoldL = Hold.Mix(wantHoldL, swinging, free);
@@ -705,11 +708,6 @@ namespace Volleyball.Core
             Attach(Bone.EyeL, Bone.Head, eyes);
             Attach(Bone.EyeR, Bone.Head, eyes);
 
-            Arm(Bone.ClavicleL, Bone.ShoulderL, body.Left * scale, body.HoldL, ref rollL, -1, chest, dt);
-            Arm(Bone.ClavicleR, Bone.ShoulderR, body.Right * scale, body.HoldR, ref rollR, 1, chest, dt);
-            Clasp(chest);
-            Face.Flex(FaceMove.FlexL, Straight(Bone.UpperArmL));
-            Face.Flex(FaceMove.FlexR, Straight(Bone.UpperArmR));
             if (!onFoot)
             {
                 footYawL -= footYawL * Blend(12, dt);
@@ -717,6 +715,24 @@ namespace Volleyball.Core
             }
             Leg(Bone.ThighL, body.FootL * scale, body.ToeL, footYawL, -1);
             Leg(Bone.ThighR, body.FootR * scale, body.ToeR, footYawR, 1);
+
+            // Arms come after the legs, so that hanging hands can stay out of them.
+            Vector3 left = body.Left * scale, right = body.Right * scale;
+            Arm(Bone.ClavicleL, Bone.ShoulderL, left, body.HoldL, ref rollL, -1, chest, dt);
+            Arm(Bone.ClavicleR, Bone.ShoulderR, right, body.HoldR, ref rollR, 1, chest, dt);
+            // Swings and passes know where the hands go.
+            idle += ((p.Pose == Pose.Ready && !p.Airborne ? 1 : 0) - idle) * Blend(p.Pose == Pose.Ready ? 9 : 25, dt);
+            for (int pass = 0; pass < 3 && idle > 0.02f; pass++)
+            {
+                float outL = Blocked(-1) * idle, outR = Blocked(1) * idle;
+                left.X -= outL;
+                right.X += outR;
+                if (outL > 0) Arm(Bone.ClavicleL, Bone.ShoulderL, left, body.HoldL, ref rollL, -1, chest, 0);
+                if (outR > 0) Arm(Bone.ClavicleR, Bone.ShoulderR, right, body.HoldR, ref rollR, 1, chest, 0);
+            }
+            Clasp(chest);
+            Face.Flex(FaceMove.FlexL, Straight(Bone.UpperArmL));
+            Face.Flex(FaceMove.FlexR, Straight(Bone.UpperArmR));
 
             // Getting up from a dive can push a knee into the sand, so lift the body just enough.
             float sink = Math.Max(0, 0.06f * scale - Math.Min(this[Bone.ShinL].Y, this[Bone.ShinR].Y));
@@ -728,6 +744,45 @@ namespace Volleyball.Core
             {
                 Positions[i] = place + Vector3.Transform(Positions[i], turn);
                 Rotations[i] = Quaternion.Normalize(turn * Rotations[i]);
+            }
+        }
+
+        /// <summary>How far a hand has to move sideways to be out of the hip and thigh next to it, in metres.</summary>
+        float Blocked(int side)
+        {
+            if (Hips.X <= 0) return 0;
+            Vector3 hip = this[side < 0 ? Bone.ThighL : Bone.ThighR], knee = this[side < 0 ? Bone.ShinL : Bone.ShinR];
+            // Knees pulled up, like in a jump or a crouch, are somewhere else.
+            float tall = hip.Y - knee.Y, upright = Smooth((tall / Vector3.Distance(hip, knee) - 0.5f) / 0.15f), most = 0;
+            if (upright <= 0) return 0;
+            const float thick = 0.034f;     // half a finger, and a little air
+            Bone index = side < 0 ? Bone.IndexL : Bone.IndexR, middle = side < 0 ? Bone.FingersL : Bone.FingersR, last = side < 0 ? Bone.TipsL : Bone.TipsR;
+            Bone palm = side < 0 ? Bone.HandL : Bone.HandR, thumb = side < 0 ? Bone.ThumbL : Bone.ThumbR;
+            // Bones end before the skin does, so look at the ends of the fingers too.
+            Vector3 End(Bone from, Bone bone, float length) => this[bone] + Vector3.Transform(Vector3.Normalize(Rest(bone) - Rest(from)), Rotations[(int)bone]) * (length * scale);
+            Out(this[palm]);
+            Out(this[thumb]);
+            Out(End(palm, thumb, 0.06f));
+            Out(this[middle]);
+            Out(this[last]);
+            Out(End(middle, last, 0.035f));
+            for (Bone i = index; i < index + 6; i += 2)
+            {
+                Out(this[i]);
+                Out(this[i + 1]);
+                Out(End(i, i + 1, 0.03f));
+            }
+            return most * upright;
+
+            void Out(Vector3 p)
+            {
+                float down = (hip.Y - p.Y) / tall, near = Smooth((down + 0.62f) / 0.2f) * Smooth((0.85f - down) / 0.2f);
+                Vector3 leg = hip + (knee - hip) * down;
+                // A thigh that leans forward is longer from front to back.
+                float across = (p.Z - leg.Z) * (tall / Vector3.Distance(hip, knee)) / (Hips.Y + thick);
+                if (near <= 0 || Math.Abs(across) >= 1) return;
+                float edge = leg.X * side + (Hips.X + thick) * MathF.Cbrt(1 - Math.Abs(across * across * across));
+                most = Math.Max(most, (edge - p.X * side) * near);
             }
         }
 

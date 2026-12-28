@@ -34,11 +34,11 @@ namespace Volleyball.Game
             Transform root = body.transform;
             root.SetParent(parent, false);
 
-            System.Numerics.Vector3[] rest;
+            PlayerModel shape;
             List<(Mesh, Material)> parts;
             if (built != null)
             {
-                rest = built[0].Model.Rest;
+                shape = built[0].Model;
                 parts = new List<(Mesh, Material)>();
                 foreach (BuiltPlayers.Part part in built)
                 {
@@ -51,10 +51,10 @@ namespace Volleyball.Game
             }
             else
             {
-                rest = Models.Get(player.Stats.Name).Rest;
+                shape = Models.Get(player.Stats.Name);
                 parts = new List<(Mesh, Material)> { (Models.MeshOf(player.Stats.Name), Models.MaterialOf(player.Stats.Name, team)) };
             }
-            skeleton = new Skeleton(player.Stats.HeightMeters, rest);
+            skeleton = new Skeleton(player.Stats.HeightMeters, shape.Rest) { Hips = shape.Hips() };
             for (int i = 0; i < bones.Length; i++)
             {
                 bones[i] = new GameObject(((Bone)i).ToString()).transform;
