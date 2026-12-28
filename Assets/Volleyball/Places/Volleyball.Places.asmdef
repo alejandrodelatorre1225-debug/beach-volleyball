@@ -1,0 +1,7 @@
+{
+    "name": "Volleyball.Places",
+    "rootNamespace": "Volleyball.Places",
+    "references": ["Volleyball.Core"],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

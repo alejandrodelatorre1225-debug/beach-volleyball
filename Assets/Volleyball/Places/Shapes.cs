@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+namespace Volleyball.Places
+{
+    /// <summary>Simple building blocks: tubes, boxes, cones, balls, flat pictures and land.</summary>
+    static class Shapes
+    {
+        internal static float Step(float from, float to, float value)
+        {
+            float t = Math.Clamp((value - from) / (to - from), 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        internal static float Mix(float a, float b, float t) => a + (b - a) * t;
+
+        internal static Vector3 Gray(float light) => new Vector3(light);
+
+        /// <summary>A round shape along a line of points. The picture goes once around and repeats every tall metres along it.</summary>
+        public static void Tube(MeshData mesh, IList<Vector3> spine, Func<float, float> radius, int sides, float tall, Func<float, Vector3> tint = null, Func<float, float> sway = null, Func<float, float, float> bulge = null)
+        {
+            int first = mesh.Points.Count;
+            float along = 0;
+            Vector3 side = Vector3.UnitX;
+            for (int r = 0; r < spine.Count; r++)
+            {
+                float t = r / (float)(spine.Count - 1);
+                Vector3 ahead = Vector3.Normalize(spine[Math.Min(r + 1, spine.Count - 1)] - spine[Math.Max(r - 1, 0)]);
+                if (r > 0) along += Vector3.Distance(spine[r], spine[r - 1]);
+                else if (Math.Abs(ahead.X) > 0.9f) side = Vector3.UnitZ;
+                side = Vector3.Normalize(side - ahead * Vector3.Dot(side, ahead));
+                Vector3 up = Vector3.Cross(ahead, side);
+                for (int s = 0; s <= sides; s++)
+                {
+                    float angle = s * 2 * MathF.PI / sides;
+                    Vector3 outward = side * MathF.Cos(angle) + up * MathF.Sin(angle);
+                    float size = radius(t) * (bulge == null ? 1 : bulge(t, angle));
+                    mesh.Add(spine[r] + outward * size, outward, new Vector2(s / (float)sides, along / tall), tint == null ? Vector3.One : tint(t), sway == null ? 0 : sway(t));
+                }
+            }
+            mesh.Sheet(first, sides + 1, spine.Count);
+        }
+
+        public static void Tube(MeshData mesh, Vector3 from, Vector3 to, float radius, int sides = 8, float tall = 1, Vector3? tint = null) =>
+            Tube(mesh, new[] { from, to }, _ => radius, sides, tall, _ => tint ?? Vector3.One);
+
+        /// <summary>A box with its picture sized in metres, so bricks stay the same size on every wall. The bottom is left out.</summary>
+        public static void Box(MeshData mesh, Vector3 middle, Vector3 size, float metres, Vector3? tint = null, float turn = 0, float tilt = 0, bool bottom = false)
+        {
+            Vector3 h = size / 2, color = tint ?? Vector3.One;
+            Quaternion spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, tilt);
+            void Face(Vector3 normal, Vector3 right, Vector3 up, float wide, float high)
+            {
+                int first = mesh.Points.Count;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i == 1 || i == 2 ? 1 : -1, b = i > 1 ? 1 : -1;
+                    Vector3 point = normal * h + right * a * h + up * b * h;
+                    mesh.Add(middle + Vector3.Transform(point, spin), Vector3.Transform(normal, spin), new Vector2(a * wide / 2, b * high / 2) / metres, color);
+                }
+                mesh.Quad(first, first + 1, first + 2, first + 3);
+            }
+            Face(Vector3.UnitX, Vector3.UnitZ, Vector3.UnitY, size.Z, size.Y);
+            Face(-Vector3.UnitX, Vector3.UnitZ, Vector3.UnitY, size.Z, size.Y);
+            Face(Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, size.X, size.Y);
+            Face(-Vector3.UnitZ, Vector3.UnitX, Vector3.UnitY, size.X, size.Y);
+            Face(Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ, size.X, size.Z);
+            if (bottom) Face(-Vector3.UnitY, Vector3.UnitX, Vector3.UnitZ, size.X, size.Z);
+        }
+
+        /// <summary>A flat picture standing in the scene, from its bottom left corner.</summary>
+        public static void Card(MeshData mesh, Vector3 corner, Vector3 right, Vector3 up, Vector3? tint = null, Vector2? repeat = null, Vector3? facing = null)
+        {
+            Vector3 normal = facing ?? Vector3.Normalize(Vector3.Cross(right, up)), color = tint ?? Vector3.One;
+            Vector2 uv = repeat ?? Vector2.One;
+            int a = mesh.Add(corner, normal, Vector2.Zero, color);
+            mesh.Add(corner + right, normal, new Vector2(uv.X, 0), color);
+            mesh.Add(corner + right + up, normal, uv, color);
+            mesh.Add(corner + up, normal, new Vector2(0, uv.Y), color);
+            mesh.Quad(a, a + 1, a + 2, a + 3);
+        }
+
+        /// <summary>A roof or umbrella: a cone with a wavy edge. With 4 sides it's a hip roof.</summary>
+        public static void Cone(MeshData mesh, Vector3 top, float radius, float high, int sides, float metres, float turn = 0, Vector3? tint = null, float ragged = 0)
+        {
+            Vector3 color = tint ?? Vector3.One;
+            float slope = MathF.Sqrt(radius * radius + high * high);
+            for (int s = 0; s < sides; s++)
+            {
+                float a = turn + s * 2 * MathF.PI / sides, b = turn + (s + 1) * 2 * MathF.PI / sides, m = (a + b) / 2;
+                Vector3 Edge(float angle) => top + new Vector3(MathF.Cos(angle) * radius, -high * (1 + ragged * MathF.Sin(angle * 9)), MathF.Sin(angle) * radius);
+                Vector3 Lean(float angle) => Vector3.Normalize(new Vector3(MathF.Cos(angle) * high, radius, MathF.Sin(angle) * high));
+                float wide = Vector3.Distance(Edge(a), Edge(b)) / metres;
+                bool round = sides > 6;
+                int first = mesh.Add(top, Lean(m), new Vector2((s + 0.5f) * wide, slope / metres), color);
+                mesh.Add(Edge(a), Lean(round ? a : m), new Vector2(s * wide, 0), color);
+                mesh.Add(Edge(b), Lean(round ? b : m), new Vector2((s + 1) * wide, 0), color);
+                mesh.Triangle(first, first + 1, first + 2);
+            }
+        }
+
+        /// <summary>A ball, or a lumpy rock if it's given bumps.</summary>
+        public static void Ball(MeshData mesh, Vector3 middle, Vector3 size, int detail, float metres, Vector3? tint = null, float lumps = 0, int seed = 0, float turn = 0, bool dark = true)
+        {
+            int first = mesh.Points.Count, columns = detail * 2 + 1, rows = detail + 1;
+            Quaternion spin = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn);
+            Vector3 Place(float row, float column)
+            {
+                float a = row / detail * MathF.PI - MathF.PI / 2, b = column / (detail * 2) * 2 * MathF.PI;
+                var d = new Vector3(MathF.Cos(a) * MathF.Cos(b), MathF.Sin(a), MathF.Cos(a) * MathF.Sin(b));
+                float k = 1;
+                if (lumps > 0)
+                {
+                    // Cut flat faces into it, so it looks broken instead of melted.
+                    var random = new Random(seed);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        var cut = Vector3.Normalize(new Vector3((float)random.NextDouble() - 0.5f, (float)random.NextDouble() - 0.4f, (float)random.NextDouble() - 0.5f));
+                        float depth = 1 - lumps * (0.25f + 0.75f * (float)random.NextDouble()), facing = Vector3.Dot(d, cut);
+                        if (facing > 0.01f) k = Math.Min(k, depth / facing);
+                    }
+                    k += (Noise.Layered(d.X * 2 + seed, d.Y * 2 + d.Z * 2, 3, seed) - 0.5f) * lumps * 0.5f;
+                }
+                return Vector3.Transform(d * k * size, spin);
+            }
+            for (int r = 0; r < rows; r++)
+            for (int c = 0; c < columns; c++)
+            {
+                Vector3 p = Place(r, c), dc = Place(r, c + 0.1f) - Place(r, c - 0.1f), dr = Place(Math.Min(r + 0.1f, detail), c) - Place(Math.Max(r - 0.1f, 0), c);
+                Vector3 normal = Vector3.Cross(dr, dc);
+                normal = normal.Length() < 1e-7f ? new Vector3(0, r == 0 ? -1 : 1, 0) : Vector3.Normalize(normal);
+                if (Vector3.Dot(normal, p) < 0) normal = -normal;
+                float light = dark ? 0.55f + 0.45f * Step(-1, 0.4f, p.Y / size.Y) : 1;
+                mesh.Add(middle + p, normal, new Vector2(c / (float)(columns - 1) * 6.28f * size.X, p.Y + size.Y) / metres, (tint ?? Vector3.One) * light);
+            }
+            mesh.Sheet(first, columns, rows);
+        }
+
+        /// <summary>
+        /// Land, from a rule for its height. Points can be packed closer together near the middle. Squares where keep says no are left out.
+        /// </summary>
+        public static MeshData Land(Func<float, float, float> height, Vector2 from, Vector2 to, int columns, int rows, float metres, Func<float, float, Vector3> tint = null, Func<float, float, bool> keep = null, float lift = 0)
+        {
+            var mesh = new MeshData();
+            for (int r = 0; r <= rows; r++)
+            for (int c = 0; c <= columns; c++)
+            {
+                float x = Mix(from.X, to.X, c / (float)columns), z = Mix(from.Y, to.Y, r / (float)rows);
+                float e = Math.Max(0.3f, (to.X - from.X) / columns * 0.5f);
+                var normal = new Vector3(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e));
+                mesh.Add(new Vector3(x, height(x, z) + lift, z), Vector3.Normalize(normal), new Vector2(x, z) / metres, tint == null ? Vector3.One : tint(x, z));
+            }
+            for (int r = 0; r < rows; r++)
+            for (int c = 0; c < columns; c++)
+            {
+                float x = Mix(from.X, to.X, (c + 0.5f) / columns), z = Mix(from.Y, to.Y, (r + 0.5f) / rows);
+                if (keep != null && !keep(x, z)) continue;
+                int i = r * (columns + 1) + c;
+                mesh.Quad(i, i + columns + 1, i + columns + 2, i + 1);
+            }
+            return mesh;
+        }
+    }
+}

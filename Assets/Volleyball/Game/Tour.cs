@@ -9,7 +9,7 @@ namespace Volleyball.Game
 {
     /// <summary>
     /// Run the finished game with "-tour folder" and it plays itself, measures its speed,
-    /// saves pictures and video frames for the project page, then closes.
+    /// saves pictures and video frames for the project page, then closes. Add "-places" to look at the courts only.
     /// </summary>
     public partial class VolleyballGame
     {
@@ -34,6 +34,12 @@ namespace Volleyball.Game
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             yield return new WaitForSeconds(3);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-places") >= 0)
+            {
+                yield return Places(folder, report);
+                Application.Quit();
+                yield break;
+            }
             yield return Measure("Title, with a match behind it", report);
             yield return Picture(folder, "title");
 
@@ -186,6 +192,61 @@ namespace Volleyball.Game
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();
         }
+
+        /// <summary>Every court from both cameras, in the menu, and from a few spots nobody sees in a match.</summary>
+        IEnumerator Places(string folder, StringBuilder report)
+        {
+            var clock = new System.Diagnostics.Stopwatch();
+            for (int kind = 0; kind < MatchSetup.PlaceNames.Length; kind++)
+            {
+                string name = ((Place)kind).ToString();
+                menu.PlaySolo();
+                for (int i = 0; i < 4; i++) menu.Confirm(-1, "Tour");
+                menu.Setup.Place = (Place)kind;
+                screen.Show(menu);
+                clock.Restart();
+                float slowest = 0;
+                do
+                {
+                    yield return null;
+                    slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                } while (place.Kind != (Place)kind && clock.Elapsed.TotalSeconds < 20);
+                yield return null;
+                slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
+                report.AppendLine($"{name}: ready after {clock.ElapsedMilliseconds} ms, slowest frame {slowest * 1000:0} ms");
+                yield return Picture(folder, name + "-menu");
+
+                StartMatch(new MatchSetup { Picks = new[] { 1, 0, 2, 4 }, Points = 21, Place = (Place)kind });
+                for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+                yield return new WaitForSeconds(2);
+                foreach (string angle in new[] { "behind", "side" })
+                {
+                    if (matchCamera.Angle.ToString().ToLowerInvariant() != angle) SwitchCamera();
+                    yield return new WaitForSeconds(1);
+                    yield return Measure($"{name} from {(angle == "side" ? "the side" : "behind")}", report);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        yield return new WaitForSeconds(1.7f);
+                        yield return Picture(folder, $"{name}-{angle}-{i}");
+                    }
+                }
+                Vector3[] spots = { new Vector3(4, 1.7f, -6), new Vector3(-6, 2, 4), new Vector3(9, 1.6f, -9), new Vector3(0, 1.7f, -7) };
+                Vector3[] looks = { new Vector3(-12, 2.2f, 10), new Vector3(4, 2.5f, 30), new Vector3(20, 3, -20), new Vector3(0, 1.8f, 10) };
+                for (int i = 0; i < spots.Length; i++)
+                {
+                    lookFrom = spots[i];
+                    lookTo = looks[i];
+                    yield return null;
+                    yield return Picture(folder, $"{name}-look-{i}");
+                }
+                lookFrom = null;
+                File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
+                OpenTitle();
+            }
+        }
+
+        Vector3? lookFrom;      // where the camera stands for a picture, instead of its usual spot
+        Vector3 lookTo;
 
         static CustomPlayer[] TourPlayers()
         {

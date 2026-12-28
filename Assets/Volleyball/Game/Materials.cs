@@ -42,6 +42,9 @@ namespace Volleyball.Game
             return material;
         }
 
+        /// <summary>One of the game's own shaders, from Resources/Shaders.</summary>
+        public static Material Own(string shader) => new Material(Resources.Load<Shader>("Shaders/" + shader));
+
         static Material Copy(string saved, string shader, string backup)
         {
             var original = Resources.Load<Material>("Materials/" + saved);

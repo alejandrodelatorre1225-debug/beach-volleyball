@@ -51,7 +51,9 @@ namespace Volleyball.Game
         Hud hud;
         ScreenView screen;
         Sounds sounds;
-        BeachView beach;
+        PlaceView place;
+        CourtView court;
+        ColorAdjustments colors;
         Camera view;
         Transform ball, ballShadow, landing;
         readonly Transform[] aims = new Transform[2];
@@ -72,9 +74,13 @@ namespace Volleyball.Game
 
             // One picture for each time the screen refreshes. Anything else makes movement stutter.
             QualitySettings.vSyncCount = 1;
-            beach = new BeachView(transform);
-            CourtView.Build(transform);
             BuildCamera();
+            court = new CourtView(transform);
+            place = new PlaceView(transform);
+            place.Changed += UsePlace;
+            menu.Setup.Place = (Place)Mathf.Clamp(PlayerPrefs.GetInt(PlaceKey, 0), 0, MatchSetup.PlaceNames.Length - 1);
+            place.Show(menu.Setup.Place);
+            place.Finish();
             BuildBall();
             sounds = new Sounds(gameObject);
             screen = new ScreenView(transform);
@@ -119,7 +125,7 @@ namespace Volleyball.Game
         void StartDemo()
         {
             demo = true;
-            setup = new MatchSetup();
+            setup = new MatchSetup { Place = menu.Setup.Place };
             matchCamera.Angle = CameraAngle.Behind;
             Build(0);
             for (int i = 0; i < 4; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + i) { Skill = DemoSkill });
@@ -129,6 +135,9 @@ namespace Volleyball.Game
         {
             demo = false;
             setup = chosen;
+            if (!touring) PlayerPrefs.SetInt(PlaceKey, (int)chosen.Place);
+            place.Show(chosen.Place);
+            place.Finish();
             matchCamera.Angle = touring ? MatchCamera.UsualFor(chosen.Mode) : (CameraAngle)PlayerPrefs.GetInt(AngleKey, (int)MatchCamera.UsualFor(chosen.Mode));
             Build(chosen.Points);
             int First(int person) => person < menu.People.Count ? menu.People[person].id : -1;
@@ -174,6 +183,17 @@ namespace Volleyball.Game
             matchCamera.Angle = matchCamera.Angle == CameraAngle.Side ? CameraAngle.Behind : CameraAngle.Side;
             pause.SideCamera = matchCamera.Angle == CameraAngle.Side;
             if (!touring) PlayerPrefs.SetInt(AngleKey, (int)matchCamera.Angle);
+        }
+
+        const string PlaceKey = "Court";
+
+        /// <summary>Every place has its own light, so the colors of the picture and the court change with it.</summary>
+        void UsePlace()
+        {
+            court.Paint(place.Scenery);
+            colors.postExposure.Override(place.Scenery.Exposure);
+            colors.contrast.Override(place.Scenery.Contrast);
+            colors.saturation.Override(place.Scenery.Saturation);
         }
 
         static int Seed => Environment.TickCount;
@@ -269,6 +289,7 @@ namespace Volleyball.Game
                 if (finished || letters) screen.Show(menu);
                 return;
             }
+            place.Show(menu.Setup.Place);
             // The near side of the player goes the way the stick goes.
             shownTurn = Mathf.Repeat(shownTurn - press.Turn * 170 * Time.deltaTime, 360);
             controllers.Repeats = page == MenuPage.Builder;
@@ -452,7 +473,7 @@ namespace Volleyball.Game
         void LateUpdate()
         {
             float step = state == State.Paused ? 0 : Time.deltaTime;
-            beach.Update(Time.time);
+            place.Update();
             UpdateShownPlayer();
             bool showing = shownView != null;
             // The match moves in steps, and pictures come at other times. Drawing the moment in between keeps movement even.
@@ -496,6 +517,9 @@ namespace Volleyball.Game
             matchCamera.Update(match, step);
             view.transform.position = matchCamera.Position.ToUnity();
             view.transform.LookAt(matchCamera.LookAt.ToUnity());
+            if (lookFrom == null) return;
+            view.transform.position = lookFrom.Value;
+            view.transform.LookAt(lookTo);
         }
 
         Mood MoodOf(Player p)
@@ -577,17 +601,14 @@ namespace Volleyball.Game
             cameraObject.transform.SetParent(transform, false);
             view = cameraObject.AddComponent<Camera>();
             view.fieldOfView = MatchCamera.FieldOfView;
-            view.farClipPlane = 700;
+            view.farClipPlane = 1800;
             view.clearFlags = CameraClearFlags.Skybox;
-            // Film-like highlights and a soft glow, set in Assets/Settings/SampleSceneProfile. This adds the sunshine back.
+            // Film-like highlights and a soft glow, set in Assets/Settings/SampleSceneProfile. Each place adds its own colors.
             view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             var grade = new GameObject("Colours").AddComponent<Volume>();
             grade.transform.SetParent(transform, false);
             grade.priority = 1;
-            var colors = grade.profile.Add<ColorAdjustments>();
-            colors.postExposure.Override(0.3f);
-            colors.contrast.Override(8);
-            colors.saturation.Override(16);
+            colors = grade.profile.Add<ColorAdjustments>();
             cameraObject.AddComponent<AudioListener>();
         }
 

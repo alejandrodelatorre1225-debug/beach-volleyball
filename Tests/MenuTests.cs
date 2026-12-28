@@ -18,10 +18,11 @@ static class MenuTests
         menu.Confirm(0, "Keyboard");
         for (int i = 0; i < 4; i++) { menu.Move(1); menu.Confirm(0, "Keyboard"); }
         check(menu.Page == MenuPage.Settings && menu.Setup.Picks.Distinct().Count() == 4, "choosing players never picks the same one twice");
-        menu.Move(1); menu.Side(1);
-        menu.Move(1); menu.Side(1);
+        menu.Move(1); menu.Side(1);     // the court
+        menu.Move(1); menu.Side(1);     // points
+        menu.Move(1); menu.Side(1);     // the computer
         menu.Move(1); menu.Confirm(0, "Keyboard");
-        check(started != null && started.Points == 15 && started.Difficulty == Difficulty.Medium && started.Mode == GameMode.Solo, "match settings can be changed before starting");
+        check(started != null && started.Place == Place.Campus && started.Points == 15 && started.Difficulty == Difficulty.Medium && started.Mode == GameMode.Solo, "match settings can be changed before starting");
 
         // With a friend: both have to join with different controllers.
         menu.OpenTitle(); menu.Move(1); menu.Confirm(0, "A");

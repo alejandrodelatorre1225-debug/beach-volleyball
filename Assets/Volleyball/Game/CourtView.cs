@@ -1,14 +1,23 @@
 using UnityEngine;
 using Volleyball.Core;
+using Volleyball.Places;
 
 namespace Volleyball.Game
 {
-    /// <summary>Builds the court lines, net, posts and antennas.</summary>
-    static class CourtView
+    /// <summary>The court lines, net, posts and antennas. Their colors change with the place.</summary>
+    class CourtView
     {
-        public static void Build(Transform parent)
+        readonly Material line = Materials.Lit(Color.white), tape = Materials.Lit(Color.white), post = Materials.Lit(Color.white, 0.4f);
+
+        public void Paint(Scenery place)
         {
-            Material line = Materials.Lit(new Color(0.08f, 0.22f, 0.65f));
+            line.color = PlaceView.Of(place.Lines);
+            tape.color = PlaceView.Of(place.Tape);
+            post.color = PlaceView.Of(place.Posts);
+        }
+
+        public CourtView(Transform parent)
+        {
             const float w = 0.06f, x = Court.HalfWidth, z = Court.HalfLength;
             Box(parent, "Left line", new Vector3(-x, 0.005f, 0), new Vector3(w, 0.02f, 2 * z), line);
             Box(parent, "Right line", new Vector3(x, 0.005f, 0), new Vector3(w, 0.02f, 2 * z), line);
@@ -18,11 +27,9 @@ namespace Volleyball.Game
             BuildNet(parent);
         }
 
-        static void BuildNet(Transform parent)
+        void BuildNet(Transform parent)
         {
-            Material tape = Materials.Lit(new Color(0.95f, 0.8f, 0.1f));
             Material cord = Materials.Lit(new Color(0.1f, 0.1f, 0.12f));
-            Material post = Materials.Lit(new Color(0.85f, 0.85f, 0.88f), 0.4f);
             const float width = 8.5f, top = Court.NetTop, bottom = Court.NetBottom;
 
             Box(parent, "Top tape", new Vector3(0, top - 0.035f, 0), new Vector3(width, 0.07f, 0.03f), tape);

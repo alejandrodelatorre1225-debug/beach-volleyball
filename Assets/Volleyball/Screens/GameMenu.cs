@@ -55,7 +55,7 @@ namespace Volleyball.Screens
         int winner;
         MatchStats stats;
 
-        const float SettingsX = 610, SettingsY = 370, SettingsWidth = 700, SettingsRow = 92;
+        const float SettingsX = 610, SettingsY = 340, SettingsWidth = 700, SettingsRow = 92;
 
         public GameMenu()
         {
@@ -309,16 +309,21 @@ namespace Volleyball.Screens
         }
 
         bool HasComputer => Setup.Mode != GameMode.Versus;
-        int RowCount => HasComputer ? 3 : 2;
+        int RowCount => HasComputer ? 4 : 3;
 
         void Change(int step)
         {
             if (row == 0)
             {
+                int count = MatchSetup.PlaceNames.Length;
+                Setup.Place = (Place)(((int)Setup.Place + step + count) % count);
+            }
+            else if (row == 1)
+            {
                 int at = Array.IndexOf(PointChoices, Setup.Points);
                 Setup.Points = PointChoices[(at + step + PointChoices.Length) % PointChoices.Length];
             }
-            else if (row == 1 && HasComputer)
+            else if (row == 2 && HasComputer)
             {
                 Setup.Difficulty = (Difficulty)(((int)Setup.Difficulty + step + 4) % 4);
             }
@@ -453,7 +458,8 @@ namespace Volleyball.Screens
 
         void DrawSettings(ISurface surface)
         {
-            Look.Cover(surface, Look.Backdrop);
+            // The court that is chosen shows behind this page.
+            surface.Box(SettingsX - 70, -2000, SettingsWidth + 140, 5080, 0, new Tint(0x07182B, 0.80f));
             Look.Title(surface, "Match settings", $"{Setup.Card(0).ShortName} and {Setup.Card(1).ShortName} against {Setup.Card(2).ShortName} and {Setup.Card(3).ShortName}", SettingsX, 150);
             for (int i = 0; i < RowCount; i++)
             {
@@ -466,8 +472,10 @@ namespace Volleyball.Screens
                 }
                 surface.Box(SettingsX, y, SettingsWidth, 78, 14, selected ? Look.Sun : Look.Idle);
                 Tint ink = selected ? Look.Dark : Look.White;
-                surface.Text(i == 0 ? "Points to win" : "Computer", SettingsX + 28, y, 320, 78, 32, true, Align.Left, ink);
-                surface.Text("<  " + (i == 0 ? Setup.Points.ToString() : Setup.Difficulty.ToString()) + "  >", SettingsX + 360, y, SettingsWidth - 388, 78, 32, true, Align.Right, ink);
+                string label = i == 0 ? "Court" : i == 1 ? "Points to win" : "Computer";
+                string value = i == 0 ? MatchSetup.PlaceNames[(int)Setup.Place] : i == 1 ? Setup.Points.ToString() : Setup.Difficulty.ToString();
+                surface.Text(label, SettingsX + 28, y, 250, 78, 32, true, Align.Left, ink);
+                surface.Text("<  " + value + "  >", SettingsX + 270, y, SettingsWidth - 298, 78, 32, true, Align.Right, ink);
             }
             float below = SettingsY + RowCount * SettingsRow + 14;
             surface.Text("A team has to lead by two points to win.", SettingsX, below, SettingsWidth, 34, 24, false, Align.Left, Look.Soft);

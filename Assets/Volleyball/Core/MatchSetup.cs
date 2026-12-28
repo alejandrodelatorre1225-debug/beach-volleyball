@@ -4,6 +4,9 @@ namespace Volleyball.Core
 {
     public enum GameMode { Solo, Together, Versus }
 
+    /// <summary>Where a match is played.</summary>
+    public enum Place { Beach, Campus, Jungle }
+
     public enum Difficulty { Easy, Medium, Hard, Impossible }
 
     /// <summary>Everything chosen before a match: who plays, as whom, and to how many points.</summary>
@@ -14,6 +17,8 @@ namespace Volleyball.Core
         public int[] Picks = { 3, 0, 2, 1 };
         public int Points = 11;
         public Difficulty Difficulty = Difficulty.Easy;
+        public Place Place = Place.Beach;
+        public static readonly string[] PlaceNames = { "Fiji beach", "College campus", "Jungle" };
 
         public PlayerCard Card(int player) => Roster.Players[Picks[player]];
         public PlayerStats[] Stats() => Picks.Select(i => Roster.Players[i].Stats).ToArray();
