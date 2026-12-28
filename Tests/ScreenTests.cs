@@ -22,6 +22,16 @@ class Recorder : ISurface
         Texts.Add((text, left, left + width, y, y + h));
     }
 
+    public void Picture(string name, float x, float y, float w, float h, Tint c)
+    {
+        string file = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, $"../../../../Assets/Volleyball/Resources/Menu/{name}.png"));
+        if (!File.Exists(file)) Missing.Add(name);
+        // An icon is drawn through a mask, which gives it the tint.
+        Html.Add(c.R + c.G + c.B > 2.99f && w > 200 ? $"<img src='file://{file}' style='position:absolute;left:{x}px;top:{y}px;width:{w}px;height:{h}px'>"
+            : $"<div style='left:{x}px;top:{y}px;width:{w}px;height:{h}px;background:{Css(c)};-webkit-mask:url(file://{file}) center/contain'></div>");
+    }
+    public readonly List<string> Missing = new List<string>();
+
     // Close to Arial's average letter widths.
     public float Measure(string text, int size, bool bold) => text.Sum(c =>
         " il.,'I".Contains(c) ? .27f : "fjrt[]-".Contains(c) ? .34f : "mwMW".Contains(c) ? .86f : char.IsUpper(c) ? .70f : .55f) * size * (bold ? 1.05f : 1f);

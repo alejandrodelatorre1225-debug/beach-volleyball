@@ -44,7 +44,7 @@ static class PlaceDump
         var pieces = s.Pieces.Select(p => new
         {
             name = p.Name, shape = Shape(p.Shape), shadow = p.Shadow,
-            picture = p.Paint.Picture, tint = V(p.Paint.Tint), bumps = p.Paint.Bumps, shine = p.Paint.Shine, cut = p.Paint.Cut, glow = p.Paint.Glow, prints = p.Paint.Prints, flow = p.Paint.Flow, solid = p.Paint.Solid
+            picture = p.Paint.Picture, tint = V(p.Paint.Tint), bumps = p.Paint.Bumps, shine = p.Paint.Shine, cut = p.Paint.Cut, glow = p.Paint.Glow, prints = p.Paint.Prints, flow = p.Paint.Flow, solid = p.Paint.Solid, hot = p.Paint.Hot
         }).ToArray();
         object water = s.Water == null ? null : new { shape = Shape(s.Water.Surface), from = new[] { s.Water.From.X, s.Water.From.Y }, width = s.Water.Width, size = Water.Size };
         if (s.Water != null) File.WriteAllBytes($"{folder}/{name}-water.raw", s.Water.Picture.SelectMany(c => new[] { c.X, c.Y, c.Z, c.W }).Select(f => (byte)(Math.Clamp(f, 0, 1) * 255)).ToArray());

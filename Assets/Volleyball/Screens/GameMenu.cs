@@ -5,13 +5,13 @@ using Volleyball.Core;
 
 namespace Volleyball.Screens
 {
-    public enum MenuPage { Title, Join, Pick, Settings, MyPlayers, Builder, Phone, Controls, Sound, Result }
+    public enum MenuPage { Title, Play, Controllers, Options, Career, CareerStart, Join, Pick, Settings, MyPlayers, Builder, Phone, Controls, Sound, Result }
 
     /// <summary>
-    /// Every menu outside a match: the title, joining, choosing players, match settings, building players, connecting a phone, sound and the result.
+    /// Every menu outside a match: the title, the career, joining, choosing players, match settings, building players, connecting a phone, sound and the result.
     /// It holds no Unity code. The game passes in presses, and reads what was chosen from the events.
     /// </summary>
-    public class GameMenu : IScreen
+    public partial class GameMenu : IScreen
     {
         static readonly int[] PointChoices = { 5, 7, 11, 15, 21 };
 
@@ -32,6 +32,8 @@ namespace Volleyball.Screens
         public event Action PhoneOpened, WindowChanged, Quit;
         /// <summary>Called when a built player should be written to disk, or removed from it.</summary>
         public event Action<CustomPlayer> Saved, Removed;
+        /// <summary>Called when the career should be written to disk.</summary>
+        public event Action CareerChanged;
 
         // Filled in by the game.
         public string PhoneAddress;
@@ -41,8 +43,6 @@ namespace Volleyball.Screens
 
         public readonly SoundLevels Sound = new SoundLevels();
         readonly SoundPanel sound;
-        readonly ButtonColumn title = new ButtonColumn(130, 300, 620, 66, 10,
-            "Play the computer", "Team up with a friend", "Play against a friend", "My players", "Use an iPhone as a controller", "Controls", "Sound", Look.WindowLabel(true), "Quit");
         readonly ButtonColumn result = new ButtonColumn(130, 700, 430, 80, 16, "Play again", "Choose players", "Main menu");
         readonly ButtonColumn mine = new ButtonColumn(110, 280, 480, 78, 14);
         ButtonColumn names;
@@ -63,6 +63,8 @@ namespace Volleyball.Screens
         {
             sound = new SoundPanel(Sound, 130, 360, 620);
             ListPlayers();
+            Builder.Career = Career;
+            MakeTiles();
             Builder.Done += FinishBuilding;
             Builder.Deleted += DeleteBuilt;
         }
@@ -93,6 +95,7 @@ namespace Volleyball.Screens
 
         public void OpenResult(Match match, MatchStats played)
         {
+            Judge(match);
             score = (int[])match.Score.Clone();
             winner = match.Winner;
             stats = played;
@@ -104,7 +107,12 @@ namespace Volleyball.Screens
         {
             switch (Page)
             {
-                case MenuPage.Title: title.Move(step); break;
+                case MenuPage.Title:
+                case MenuPage.Play:
+                case MenuPage.Controllers:
+                case MenuPage.Options:
+                case MenuPage.Career: Grid.Move(0, step); break;
+                case MenuPage.CareerStart: starters.Move(step); break;
                 case MenuPage.Result: result.Move(step); break;
                 case MenuPage.Settings: row = (row + step + RowCount) % RowCount; break;
                 case MenuPage.Pick: MoveCursor(step); break;
@@ -116,7 +124,8 @@ namespace Volleyball.Screens
 
         public void Side(int step)
         {
-            if (Page == MenuPage.Pick) MoveCursor(step);
+            if (Grid != null) Grid.Move(step, 0);
+            else if (Page == MenuPage.Pick) MoveCursor(step);
             else if (Page == MenuPage.Controls) Device = ControlsPanel.Next(Device, step);
             else if (Page == MenuPage.Settings) Change(step);
             else if (Page == MenuPage.Builder) Builder.Side(step);
@@ -129,7 +138,12 @@ namespace Volleyball.Screens
         {
             switch (Page)
             {
-                case MenuPage.Title: ChooseTitle(); break;
+                case MenuPage.Title:
+                case MenuPage.Play:
+                case MenuPage.Controllers:
+                case MenuPage.Options:
+                case MenuPage.Career: Choose(Grid.Current); break;
+                case MenuPage.CareerStart: BeginCareer(); break;
                 case MenuPage.Join: Join(person, name); break;
                 case MenuPage.Pick: Pick(); break;
                 case MenuPage.Settings:
@@ -137,9 +151,7 @@ namespace Volleyball.Screens
                     else Change(1);
                     break;
                 case MenuPage.Result:
-                    if (result.Selected == 0) Start();
-                    else if (result.Selected == 1) OpenPick();
-                    else OpenTitle();
+                    ChooseResult(result.Labels[result.Selected]);
                     break;
                 case MenuPage.MyPlayers:
                     Build(mine.Selected < Roster.Custom.Count ? Roster.Custom[mine.Selected] : BuilderScreen.Fresh(random));
@@ -147,7 +159,7 @@ namespace Volleyball.Screens
                 case MenuPage.Builder: Builder.Confirm(mouse); break;
                 case MenuPage.Sound: sound.Confirm(mouse); break;
                 case MenuPage.Phone:
-                case MenuPage.Controls: OpenTitle(); break;
+                case MenuPage.Controls: Page = MenuPage.Controllers; break;
             }
         }
 
@@ -157,11 +169,11 @@ namespace Volleyball.Screens
             {
                 case MenuPage.Join:
                     if (People.Count > 0) People.RemoveAt(People.Count - 1);
-                    else OpenTitle();
+                    else Page = MenuPage.Play;
                     break;
                 case MenuPage.Pick:
                     if (picked > 0) cursor = names.Selected = picks[--picked];
-                    else if (Setup.Mode == GameMode.Solo) OpenTitle();
+                    else if (Setup.Mode == GameMode.Solo) Page = MenuPage.Play;
                     else Page = MenuPage.Join;
                     break;
                 case MenuPage.Settings:
@@ -170,6 +182,10 @@ namespace Volleyball.Screens
                     break;
                 case MenuPage.Builder: Builder.Back(); break;
                 case MenuPage.Title: break;
+                case MenuPage.Phone:
+                case MenuPage.Controls: Page = MenuPage.Controllers; break;
+                case MenuPage.Sound: Page = MenuPage.Options; break;
+                case MenuPage.Result when played?.Level != null: OpenCareer(); break;
                 default: OpenTitle(); break;
             }
         }
@@ -179,7 +195,12 @@ namespace Volleyball.Screens
         {
             switch (Page)
             {
-                case MenuPage.Title: return title.Point(x, y);
+                case MenuPage.Title:
+                case MenuPage.Play:
+                case MenuPage.Controllers:
+                case MenuPage.Options:
+                case MenuPage.Career: return Grid.Point(x, y);
+                case MenuPage.CareerStart: return starters.Point(x, y);
                 case MenuPage.Result: return result.Point(x, y);
                 case MenuPage.MyPlayers: return mine.Point(x, y);
                 case MenuPage.Builder: return Builder.Point(x, y);
@@ -214,35 +235,6 @@ namespace Volleyball.Screens
             OpenPick();
         }
 
-        void ChooseTitle()
-        {
-            switch (title.Selected)
-            {
-                case 0: PlaySolo(); break;
-                case 1:
-                case 2:
-                    Setup.Mode = title.Selected == 1 ? GameMode.Together : GameMode.Versus;
-                    People.Clear();
-                    Page = MenuPage.Join;
-                    break;
-                case 3:
-                    ListPlayers();
-                    Page = MenuPage.MyPlayers;
-                    break;
-                case 4:
-                    Page = MenuPage.Phone;
-                    PhoneOpened?.Invoke();
-                    break;
-                case 5: Page = MenuPage.Controls; break;
-                case 6:
-                    sound.Open();
-                    Page = MenuPage.Sound;
-                    break;
-                case 7: WindowChanged?.Invoke(); break;
-                default: Quit?.Invoke(); break;
-            }
-        }
-
         // ---------------------------------------------------------------- built players
 
         /// <summary>Opens the builder for a new player or one from the list.</summary>
@@ -255,6 +247,14 @@ namespace Volleyball.Screens
         void FinishBuilding()
         {
             CustomPlayer player = Builder.Player;
+            if (player == Career.Player)
+            {
+                Roster.Refresh();
+                ListPlayers();
+                CareerChanged?.Invoke();
+                OpenCareer();
+                return;
+            }
             if (!Roster.Custom.Contains(player)) Roster.Custom.Add(player);
             Roster.Refresh();
             ListPlayers();
@@ -266,13 +266,24 @@ namespace Volleyball.Screens
         void DeleteBuilt()
         {
             string[] before = Setup.Picks.Select(i => Roster.Players[i].Id).ToArray();
-            bool saved = Roster.Custom.Remove(Builder.Player);
+            bool career = Builder.Player == Career.Player, saved = Roster.Custom.Remove(Builder.Player);
+            if (career)
+            {
+                Career.Reset();
+                Roster.Career = null;
+            }
             Roster.Refresh();
             // The players after this one moved up. Anyone who had picked this one gets somebody free.
             for (int i = 0; i < before.Length; i++) Setup.Picks[i] = Array.FindIndex(Roster.Players, p => p.Id == before[i]);
             for (int i = 0; i < before.Length; i++)
                 if (Setup.Picks[i] < 0) Setup.Picks[i] = Enumerable.Range(0, Roster.Players.Length).First(p => !Setup.Picks.Contains(p));
             ListPlayers();
+            if (career)
+            {
+                CareerChanged?.Invoke();
+                OpenTitle();
+                return;
+            }
             Page = MenuPage.MyPlayers;
             if (saved) Removed?.Invoke(Builder.Player);
         }
@@ -340,7 +351,7 @@ namespace Volleyball.Screens
             }
         }
 
-        void Start() => Started?.Invoke(Setup);
+        void Start() => Play(Setup);
 
         // ---------------------------------------------------------------- drawing
 
@@ -349,12 +360,11 @@ namespace Volleyball.Screens
             switch (Page)
             {
                 case MenuPage.Title:
-                    surface.Box(-2000, -2000, 2880, 5080, 0, new Tint(0x07182B, 0.72f));
-                    Look.Title(surface, "Beach Volleyball", null, 130, 130);
-                    title.Labels[7] = Look.WindowLabel(FullScreen);
-                    title.Draw(surface);
-                    Help(surface, 130, title.Bottom + 6, "to choose", null);
-                    break;
+                case MenuPage.Play:
+                case MenuPage.Controllers:
+                case MenuPage.Options: DrawTiles(surface); break;
+                case MenuPage.Career: DrawCareer(surface); break;
+                case MenuPage.CareerStart: DrawStart(surface); break;
                 case MenuPage.Join: DrawJoin(surface); break;
                 case MenuPage.Pick: DrawPick(surface); break;
                 case MenuPage.Settings: DrawSettings(surface); break;
@@ -539,7 +549,7 @@ namespace Volleyball.Screens
         void DrawResult(ISurface surface)
         {
             Look.Cover(surface, Look.Backdrop);
-            string headline = Setup.Mode == GameMode.Versus ? (winner == 0 ? "Blue team wins" : "Red team wins") : winner == 0 ? "You win" : "The computer wins";
+            string headline = played.Level != null ? (winner == 0 ? $"Level {played.Level.Number} beaten" : "Not this time") : played.Mode == GameMode.Versus ? (winner == 0 ? "Blue team wins" : "Red team wins") : winner == 0 ? "You win" : "The computer wins";
             Look.Title(surface, headline, $"{score[0]} to {score[1]}", 130, 150);
             if (stats == null) return;
             const float left = 130, top = 360;
@@ -553,13 +563,14 @@ namespace Volleyball.Screens
                 PlayerLine line = stats.Players[i];
                 float y = top + 52 + i * 57;
                 surface.Box(left + 30, y + 12, 8, 34, 4, i < 2 ? Look.Home : Look.Away);
-                surface.Text(Setup.Card(i).FullName, left + 56, y, 330, 57, 29, true, Align.Left, Look.White);
+                Look.Fitted(surface, played.Card(i).FullName, left + 56, y, 330, 57, 29, Look.White);
                 if (i == best) surface.Text("Best player", left + 400, y, 230, 57, 24, true, Align.Left, Look.Sun);
                 int[] values = { line.Kills, line.Aces, line.Blocks, line.Digs, line.Perfects };
                 for (int c = 0; c < values.Length; c++)
                     surface.Text(values[c].ToString(), left + 640 + c * 195, y, 180, 57, 29, false, Align.Center, Look.White);
             }
             result.Draw(surface);
+            DrawRewards(surface);
         }
     }
 }

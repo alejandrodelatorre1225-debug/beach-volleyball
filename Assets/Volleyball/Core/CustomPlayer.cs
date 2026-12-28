@@ -10,8 +10,8 @@ namespace Volleyball.Core
     public enum ShortsStyle { Short, Long }
     public enum HairStyle { Bald, Buzz, Short, Swept, Curly, Afro, Mohawk, Ponytail, Bun }
     public enum BeardStyle { None, Stubble, Beard }
-    public enum HeadStyle { Nothing, Headband, Cap, BackwardsCap }
-    public enum ShirtPattern { Plain, SidePanels, Stripes, Sash, ChestBand, Fade, Halves }
+    public enum HeadStyle { Nothing, Headband, Cap, BackwardsCap, PartyHat, Propeller, ChefHat, Shark, Viking, Crown }
+    public enum ShirtPattern { Plain, SidePanels, Stripes, Sash, ChestBand, Fade, Halves, Tiger, Checks, Leopard, Lightning, Lava }
 
     /// <summary>
     /// A player that someone built: their body, looks, outfit, and how they spent their skill points.
@@ -40,6 +40,8 @@ namespace Volleyball.Core
         public int Accent, ShortsColor, Number = 10;
         public HeadStyle Head;
         public bool Glasses;
+        /// <summary>The highest overall they can reach. It's below 99 only in a career, where winning raises it.</summary>
+        public int Limit = 99;
         readonly int[] ratings = Enumerable.Repeat(Lowest, RatingCount).ToArray();
 
         // ---------------------------------------------------------------- skill points
@@ -57,7 +59,25 @@ namespace Volleyball.Core
         }
 
         public int Spent => ratings.Sum(Cost);
-        public int PointsLeft => Pool - Spent;
+        /// <summary>All the points they have, spent or not.</summary>
+        public int Points => PointsFor(Limit);
+        public int PointsLeft => Points - Spent;
+
+        /// <summary>The most points that don't take a player past an overall.</summary>
+        public static int PointsFor(int overall)
+        {
+            int points = Pool;
+            while (points > 0 && OverallOf(points) > overall) points--;
+            return points;
+        }
+
+        /// <summary>Brings every rating down evenly until the points are enough.</summary>
+        public void FitPoints()
+        {
+            int[] before = (int[])ratings.Clone();
+            for (int share = 99; PointsLeft < 0; share--)
+                for (int i = 0; i < RatingCount; i++) ratings[i] = Lowest + (before[i] - Lowest) * share / 100;
+        }
 
         /// <summary>The highest this body can take a rating.</summary>
         public int Cap(Rating rating)
@@ -203,7 +223,7 @@ namespace Volleyball.Core
                 "Kind=" + Kind, "HeightCm=" + HeightCm, "Build=" + Build, "Face=" + Face, "Skin=" + Skin, "Eyes=" + Eyes, "HairColor=" + HairColor,
                 "Hair=" + (int)Hair, "Beard=" + (int)Beard, "Shirt=" + (int)Shirt, "Shorts=" + (int)Shorts, "Pattern=" + (int)Pattern,
                 "Accent=" + Accent, "ShortsColor=" + ShortsColor, "Number=" + Number, "Head=" + (int)Head, "Glasses=" + (Glasses ? 1 : 0),
-                "Ratings=" + string.Join(",", ratings)
+                "Limit=" + Limit, "Ratings=" + string.Join(",", ratings)
             };
             return string.Join("\n", lines);
         }
@@ -239,7 +259,7 @@ namespace Volleyball.Core
                 Hair = Kind<HairStyle>("Hair"), Beard = Kind<BeardStyle>("Beard"), Shirt = Kind<ShirtStyle>("Shirt"), Shorts = Kind<ShortsStyle>("Shorts"),
                 Pattern = Kind<ShirtPattern>("Pattern"), Accent = Whole("Accent", 0, 0, Palette.Cloth.Length - 1),
                 ShortsColor = Whole("ShortsColor", 0, 0, Palette.Shorts.Length - 1), Number = Whole("Number", 10, 0, 99),
-                Head = Kind<HeadStyle>("Head"), Glasses = Whole("Glasses", 0, 0, 1) == 1
+                Head = Kind<HeadStyle>("Head"), Glasses = Whole("Glasses", 0, 0, 1) == 1, Limit = Whole("Limit", 99, 60, 99)
             };
             string[] saved = Word("Ratings", "").Split(',');
             // Bought one by one, so an edited file can't hold more points than the pool.

@@ -22,6 +22,8 @@ namespace Volleyball.Screens
         void Box(float x, float y, float width, float height, float corner, Tint color);
         void Text(string text, float x, float y, float width, float height, int size, bool bold, Align align, Tint color);
         float Measure(string text, int size, bool bold);
+        /// <summary>A picture from Resources/Menu. White icons take on the tint.</summary>
+        void Picture(string name, float x, float y, float width, float height, Tint tint);
     }
 
     public interface IScreen
@@ -38,6 +40,19 @@ namespace Volleyball.Screens
         public static readonly Tint Home = new Tint(0x2E7BF0), Away = new Tint(0xE5503C);
 
         public static void Cover(ISurface surface, Tint color) => surface.Box(-2000, -2000, 5920, 5080, 0, color);
+
+        /// <summary>Darkens the left of the screen for text, and fades out so the match behind stays in view.</summary>
+        public static void Side(ISurface surface, float width, float strength = 0.78f)
+        {
+            const int strips = 20;
+            const float wide = 24;
+            surface.Box(-2000, -2000, 2000 + width, 5080, 0, new Tint(0x07182B, strength));
+            for (int i = 0; i < strips; i++)
+            {
+                float t = (i + 0.5f) / strips;
+                surface.Box(width + i * wide, -2000, wide, 5080, 0, new Tint(0x07182B, strength * (1 - t * t * (3 - 2 * t))));
+            }
+        }
 
         public static void Title(ISurface surface, string title, string below, float x, float y)
         {

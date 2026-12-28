@@ -45,6 +45,10 @@ namespace Volleyball.Screens
         /// <summary>Called when the person is finished, or deletes the player.</summary>
         public event Action Done, Deleted;
 
+        /// <summary>Knows which clothes are still locked.</summary>
+        public Career Career;
+        bool InCareer => Player.Id == Career.PlayerId;
+
         int tab, row, pointedTab = -1, pointedStep = 1;
         bool sureToDelete;
         List<Row> rows;
@@ -75,6 +79,17 @@ namespace Volleyball.Screens
             int count = Enum.GetValues(typeof(T)).Length;
             return (T)Enum.ToObject(typeof(T), (Convert.ToInt32(value) + step + count) % count);
         }
+
+        /// <summary>The next one that's unlocked.</summary>
+        static T Next<T>(T value, int step, Func<T, bool> unlocked) where T : Enum
+        {
+            do value = Next(value, step);
+            while (!unlocked(value));
+            return value;
+        }
+
+        bool Has(HeadStyle hat) => Career == null || Career.Has(hat);
+        bool Has(ShirtPattern pattern) => Career == null || Career.Has(pattern);
 
         static int Next(int value, int step, int count) => (value + step + count) % count;
 
@@ -109,12 +124,12 @@ namespace Volleyball.Screens
                     break;
                 case 3:
                     Add("Shirt", () => p.Shirt == ShirtStyle.Tank ? "Tank top" : p.Shirt == ShirtStyle.TShirt ? "T-shirt" : "Long sleeve", s => p.Shirt = Next(p.Shirt, s));
-                    Add("Pattern", () => PatternWords(p.Pattern), s => p.Pattern = Next(p.Pattern, s));
+                    Add("Pattern", () => Career.Words(p.Pattern), s => p.Pattern = Next(p.Pattern, s, Has));
                     Add("Accent", () => Palette.Cloth[p.Accent].name, s => p.Accent = Next(p.Accent, s, Palette.Cloth.Length), () => Palette.Cloth[p.Accent].color);
                     Add("Number", () => p.Number.ToString(), s => p.Number = Next(p.Number, s, 100));
                     Add("Shorts", () => p.Shorts.ToString(), s => p.Shorts = Next(p.Shorts, s));
                     Add("Shorts color", () => Palette.Shorts[p.ShortsColor], s => p.ShortsColor = Next(p.ShortsColor, s, Palette.Shorts.Length));
-                    Add("On head", () => p.Head == HeadStyle.BackwardsCap ? "Cap backwards" : p.Head.ToString(), s => p.Head = Next(p.Head, s));
+                    Add("On head", () => Career.Words(p.Head), s => p.Head = Next(p.Head, s, Has));
                     Add("Sunglasses", () => p.Glasses ? "On" : "Off", s => p.Glasses = !p.Glasses);
                     break;
                 default:
@@ -129,7 +144,7 @@ namespace Volleyball.Screens
                         Change = s => p.LastName = Step(LastNames, p.LastName, s)
                     });
                     rows.Add(new Row { Label = "Save and finish", Press = Finish });
-                    rows.Add(new Row { Label = sureToDelete ? "Press again to delete" : "Delete this player", Press = Delete });
+                    rows.Add(new Row { Label = sureToDelete ? InCareer ? "Press again to start over" : "Press again to delete" : InCareer ? "Start career over" : "Delete this player", Press = Delete });
                     break;
             }
             row = Math.Min(row, rows.Count - 1);
@@ -142,9 +157,6 @@ namespace Volleyball.Screens
             int inches = (int)MathF.Round(cm / 2.54f);
             return $"{inches / 12}'{inches % 12}\"  {cm / 100f:0.00} m";
         }
-
-        static string PatternWords(ShirtPattern pattern) =>
-            pattern == ShirtPattern.SidePanels ? "Side panels" : pattern == ShirtPattern.ChestBand ? "Chest band" : pattern.ToString();
 
         void Finish()
         {
@@ -261,7 +273,7 @@ namespace Volleyball.Screens
         {
             surface.Box(-2000, -2000, 2000 + X + Width + 40, 5080, 0, new Tint(0x07182B, 0.84f));
             surface.Box(X, 70, 64, 8, 4, Look.Sun);
-            surface.Text("Build a player", X, 82, 600, 56, 40, true, Align.Left, Look.White);
+            surface.Text(InCareer ? "Your career player" : "Build a player", X, 82, 600, 56, 40, true, Align.Left, Look.White);
 
             float tabWidth = Width / Tabs.Length;
             for (int i = 0; i < Tabs.Length; i++)
@@ -305,6 +317,8 @@ namespace Volleyball.Screens
             surface.Text(help, X, below, Width, 34, 24, false, Align.Left, Look.Soft);
             surface.Text($"{Look.BackName(Device)} saves and goes back", X, below + 34, Width, 34, 24, false, Align.Left, Look.Soft);
             if (Device != Device.Phone) surface.Text((Device == Device.Keyboard ? "Q or E turns the player" : "The right stick turns the player"), X, below + 68, Width, 34, 24, false, Align.Left, Look.Soft);
+            if (tab == 3 && Career != null && Career.LockedHats + Career.LockedPatterns > 0)
+                surface.Text($"Win career levels to unlock {Career.LockedHats} more hats and {Career.LockedPatterns} patterns", X, below + 102, Width, 34, 22, false, Align.Left, Look.Sun);
             DrawCard(surface);
         }
 
@@ -322,9 +336,9 @@ namespace Volleyball.Screens
             surface.Text("Overall", left + width - 142, top + 108, 110, 34, 22, false, Align.Right, Look.Soft);
 
             surface.Text("Points left", left + 32, top + 168, 260, 40, 26, true, Align.Left, Look.White);
-            surface.Text($"{p.PointsLeft} of {CustomPlayer.Pool}", left + 232, top + 168, width - 264, 40, 26, true, Align.Right, p.PointsLeft > 0 ? Look.Sun : Look.Soft);
+            surface.Text($"{p.PointsLeft} of {p.Points}", left + 232, top + 168, width - 264, 40, 26, true, Align.Right, p.PointsLeft > 0 ? Look.Sun : Look.Soft);
             surface.Box(left + 32, top + 212, width - 64, 12, 6, Look.Idle);
-            float share = p.PointsLeft / (float)CustomPlayer.Pool;
+            float share = p.PointsLeft / (float)p.Points;
             if (share > 0.01f) surface.Box(left + 32, top + 212, (width - 64) * share, 12, 6, Look.Sun);
 
             int i = 0;
@@ -344,7 +358,7 @@ namespace Volleyball.Screens
                 i++;
             }
             bool stuck = tab == 0 && row > 0 && p[(Rating)(row - 1)] < p.Cap((Rating)(row - 1));
-            string note = !stuck ? "Red is out of reach for this height and build."
+            string note = !stuck && InCareer && p.Limit < 99 ? $"Overall can reach {p.Limit} for now." : !stuck ? "Red is out of reach for this height and build."
                 : $"The next point costs {CustomPlayer.StepCost(p[(Rating)(row - 1)])}.";
             surface.Text(note, left + 32, top + 860, width - 64, 36, 21, false, Align.Left, Look.Soft);
         }

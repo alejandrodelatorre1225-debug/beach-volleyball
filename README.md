@@ -18,7 +18,8 @@ These come from the finished Windows game playing itself. It runs at about 170 f
 - **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
 - **Build your own player.** Pick a body, height, face, hair and outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
 - **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
-- **Three courts.** A Fiji beach with a turquoise lagoon, a college campus in early autumn, and a jungle clearing between a waterfall and an old temple. Each has its own light, wind and sound.
+- **Career.** Ten levels, each with its own rivals. Beating them raises your player's limit from 75 to 85, 95 and 99, and unlocks six silly hats and five jersey patterns. The last level is inside a volcano, on Impossible.
+- **Four courts.** A Fiji beach with a turquoise lagoon, a college campus in early autumn, a jungle clearing between a waterfall and an old temple, and the inside of a volcano with a lake of lava. Each has its own light, wind and sound.
 - **Original music.** Three songs for the menus and between points. Rallies have only the game, the waves and the birds. Music, background and game sounds each have a volume slider.
 - **One or two people.** Play both teammates yourself, or each control one.
 - **A phone is a controller.** Scan the code on the screen. There is no app to install.
@@ -52,7 +53,7 @@ The pause screen shows these for whichever controller you're using.
 | Folder | What it does |
 |---|---|
 | `Assets/Volleyball/Core` | Rules, ball flight, timing, ratings, computer players and body animation |
-| `Assets/Volleyball/Places` | The three courts: land, trees, buildings, water and sound, all made in code |
+| `Assets/Volleyball/Places` | The four courts: land, trees, buildings, water and sound, all made in code |
 | `Assets/Volleyball/Screens` | Menus, the pause screen and the QR code |
 | `Assets/Volleyball/Phone` | The small web server and page that turn a phone into a controller |
 | `Assets/Volleyball/Game` | The Unity side: drawing, sound, controllers and the match loop |
@@ -66,16 +67,17 @@ The pause screen shows these for whichever controller you're using.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
 - **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
 - **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
-- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, or `-sound` to record what the game sounds like. Tests are silent.
+- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, `-career` for the menu and the career, or `-sound` to record what the game sounds like. Tests are silent.
 - **Everything around the court is grown, not downloaded.** Palms, oaks and jungle trees come from a few rules, and a custom shader adds wind, sunlight through the leaves, footprints and waves.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 
 Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
 
 ### Change things
-- Courts: `Assets/Volleyball/Places/Fiji.cs`, `Campus.cs` and `Jungle.cs`. Their pictures: `Tools/Places/paint.py`
+- Courts: `Assets/Volleyball/Places/Fiji.cs`, `Campus.cs`, `Jungle.cs` and `Volcano.cs`. Their pictures: `Tools/Places/paint.py`
 - Player ratings: `Assets/Volleyball/Core/Roster.cs`
 - Set and hit types: `Assets/Volleyball/Core/Moves.cs`
+- Career levels, rivals and rewards: `Assets/Volleyball/Core/Career.cs`. The menu's icons: `Tools/Menu/icons.py`. The hats: `Tools/Players/hats.py`
 - Skill point costs, limits and starting builds: `Assets/Volleyball/Core/CustomPlayer.cs`. Colors: `Palette.cs`. The hair, hats and clothes come from `Tools/Players/build_parts.py`
 - How players look: `Tools/Players/players.py`, then follow the note at the top of `build_players.py`
 

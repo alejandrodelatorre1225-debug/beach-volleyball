@@ -3,7 +3,7 @@ using Volleyball.Core;
 
 namespace Volleyball.Places
 {
-    /// <summary>The quiet sound of each place, made in code: waves and gulls, a breeze and small birds, or falling water and jungle calls.</summary>
+    /// <summary>The quiet sound of each place, made in code: waves and gulls, a breeze and small birds, falling water and jungle calls, or a volcano rumbling and bubbling.</summary>
     public static class Ambience
     {
         public const int Rate = 22050, Seconds = 48, Ears = 2;
@@ -33,6 +33,11 @@ namespace Volleyball.Places
                     case Place.Campus:
                         Wash(ears[e], random, 0.024f, t => 0.5f + 0.35f * Swell(t / 16f + late) + 0.2f * Swell(t / 12f + 0.3f), t => 600 + 400 * Swell(t / 16f + late));
                         break;
+                    case Place.Volcano:
+                        // A deep rumble that comes and goes, and hot air rising.
+                        Wash(ears[e], random, 0.085f, t => 0.55f + 0.35f * Swell(t / 16f + late) + 0.25f * Swell(t / 12f + 0.4f), _ => 170);
+                        Wash(ears[e], random, 0.014f, t => 0.6f + 0.4f * Swell(t / 12f - late), _ => 700);
+                        break;
                     default:
                         Wash(ears[e], random, 0.034f, t => 0.85f + 0.10f * Swell(t / 12f + late), _ => 900);
                         break;
@@ -48,6 +53,9 @@ namespace Volleyball.Places
                     break;
                 case Place.Campus:
                     for (int i = 0; i < 18; i++) Chirps(ears, Side(), random, 1 + i * 2.6f + Part(), 2600 + 1700 * Part(), 0.11f);
+                    break;
+                case Place.Volcano:
+                    for (int i = 0; i < 30; i++) Bubble(ears, Side(), random, 1 + i * 1.55f + Part());
                     break;
                 default:
                     for (int i = 0; i < 14; i++) Chirps(ears, Side(), random, 1 + i * 3.3f + Part(), 1300 + 1500 * Part(), 0.11f);
@@ -125,6 +133,17 @@ namespace Volleyball.Places
         {
             float pitch = 1050 + 250 * (float)random.NextDouble(), loud = 0.05f + 0.04f * (float)random.NextDouble();
             for (int i = 0; i < 3; i++) Tone(ears, side, start + i * 0.42f, 0.32f, t => pitch * (1.15f - 0.35f * t + 0.03f * MathF.Sin(t * 60)), _ => loud * (1 - i * 0.2f));
+        }
+
+        /// <summary>Thick lava blowing a few slow bubbles.</summary>
+        static void Bubble(float[][] ears, float side, Random random, float start)
+        {
+            int count = random.Next(1, 4);
+            for (int i = 0; i < count; i++)
+            {
+                float pitch = 75 + 70 * (float)random.NextDouble(), loud = 0.10f + 0.08f * (float)random.NextDouble();
+                Tone(ears, side, start + i * 0.24f, 0.17f, t => pitch * (1 + 0.9f * t * t), _ => loud);
+            }
         }
 
         static void Whoop(float[][] ears, float side, float start)

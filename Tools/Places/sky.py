@@ -146,6 +146,12 @@ def campus():
     return paint((0.62, 0.58, -0.46), (0.10, 0.30, 0.64), (0.36, 0.62, 0.88), (0.84, 0.90, 0.93), (1.0, 0.86, 0.62), cover=-0.22, low=1.0, high=1.9, size=7.0, seed=21, wisps=0.5, haze=20.0)
 
 
+def volcano():
+    """Evening over the crater, with ash clouds lit from below."""
+    return paint((0.22, 0.86, -0.40), (0.13, 0.10, 0.20), (0.42, 0.20, 0.22), (0.80, 0.38, 0.20), (1.0, 0.62, 0.32), cover=0.42, low=0.6, high=2.4, size=8.0, seed=47,
+                 lit=(1.0, 0.60, 0.40), shadow=(0.30, 0.18, 0.20), wisps=0.0, haze=10.0)
+
+
 def jungle():
     """Bright, humid air with tall clouds building up over the hills."""
     return paint((0.30, 0.80, -0.36), (0.20, 0.44, 0.66), (0.52, 0.74, 0.84), (0.86, 0.93, 0.88), (1.0, 0.95, 0.76), cover=0.30, low=0.7, high=2.6, size=9.0, seed=33, wisps=0.2, haze=9.0)

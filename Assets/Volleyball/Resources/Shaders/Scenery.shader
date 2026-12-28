@@ -12,6 +12,7 @@ Shader "Volleyball/Scenery"
         _Glow("Light coming through", Float) = 0
         _Flow("How fast it falls", Float) = 0
         _Wind("Wind", Float) = 0
+        _Hot("Its own light", Float) = 0
         [HideInInspector] _Cull("Cull", Float) = 2
         [HideInInspector] _Smooth("Alpha to coverage", Float) = 0
         [HideInInspector] _From("Blend from", Float) = 1
@@ -32,7 +33,7 @@ Shader "Volleyball/Scenery"
         CBUFFER_START(UnityPerMaterial)
             float4 _Picture_TexelSize;
             float4 _Tint;
-            float _BumpSize, _Shine, _Glow, _Flow, _Wind, _Cull, _Smooth, _From, _To, _Depth;
+            float _BumpSize, _Shine, _Glow, _Flow, _Wind, _Hot, _Cull, _Smooth, _From, _To, _Depth;
         CBUFFER_END
 
         struct Corner
@@ -147,6 +148,8 @@ Shader "Volleyball/Scenery"
                     half rim = (0.04 + 0.5 * pow(1 - saturate(dot(normal, view)), 5)) * _Shine;
                     color += sun.color * (spec * 0.12) + SampleSH(reflect(-view, normal)) * rim;
                 }
+                // Lava and fire. It swells and dims slowly, not everywhere at once.
+                if (_Hot > 0) color = albedo * (light * 0.3 + _Hot * (0.88 + 0.12 * sin(_Time.y * 0.8 + input.at.x * 0.21 + input.at.z * 0.27)));
                 #if _FLOW
                     // Beams of light are added on top of what's behind them, so mist would count twice.
                     if (_Tint.w < 1) return half4(color, alpha);

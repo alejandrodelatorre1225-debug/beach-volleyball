@@ -24,7 +24,7 @@ namespace Volleyball.Places
             Falls = new Paint { Picture = "waterfall", Flow = 0.55f, Tint = new Vector3(1.1f) },
             Light = new Paint { Picture = "shaft", Flow = 0.0001f, Solid = 0.22f, Tint = new Vector3(0.95f, 0.90f, 0.62f) },
             Spray = new Paint { Picture = "shaft", Flow = 0.0001f, Solid = 0.30f, Tint = new Vector3(0.75f, 0.80f, 0.80f) },
-            Flame = new Paint { Cut = true, Wind = 0.35f, Glow = 0 },
+            Flame = new Paint { Cut = true, Wind = 0.35f, Glow = 0, Hot = 1.2f },
             Orchid = new Paint { Cut = true, Glow = 0.4f, Wind = 0.03f };
 
         public static Scenery Build()
@@ -269,9 +269,9 @@ namespace Volleyball.Places
             Box(b.At(Rock, at), at + new Vector3(0, 3.6f, 0), new Vector3(0.9f, 0.3f, 0.95f), 2.6f, Gray(1.1f));
         }
 
-        static void Torch(Builder b, Vector3 at)
+        internal static void Torch(Builder b, Vector3 at, Paint stone = null)
         {
-            Tube(b.At(Rock, at), new[] { at, at + new Vector3(0, 1.3f, 0), at + new Vector3(0, 1.45f, 0), at + new Vector3(0, 1.75f, 0) }, t => t < 0.5f ? 0.28f : t < 0.8f ? 0.24f : 0.52f, 10, 1.6f, _ => Gray(1.15f));
+            Tube(b.At(stone ?? Rock, at), new[] { at, at + new Vector3(0, 1.3f, 0), at + new Vector3(0, 1.45f, 0), at + new Vector3(0, 1.75f, 0) }, t => t < 0.5f ? 0.28f : t < 0.8f ? 0.24f : 0.52f, 10, 1.6f, _ => Gray(1.15f));
             for (int i = 0; i < 9; i++)
             {
                 float a = i * 2.4f, r = 0.24f * MathF.Sqrt(i / 9f), high = b.Range(0.45f, 0.95f) * (1.15f - r * 2), w = b.Range(0.12f, 0.2f);

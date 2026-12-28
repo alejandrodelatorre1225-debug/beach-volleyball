@@ -91,7 +91,8 @@ namespace Volleyball.Game
             BuildBall();
             screen = new ScreenView(transform);
             BuiltPlayers.LoadAll();
-            menu.ListPlayers();
+            menu.LoadCareer(BuiltPlayers.LoadCareer());
+            menu.CareerChanged += () => { if (!touring) BuiltPlayers.SaveCareer(menu.Career.Save()); };
             menu.Saved += player => { if (!touring) BuiltPlayers.Save(player); };
             menu.Removed += player => { if (!touring) BuiltPlayers.Delete(player); };
             menu.Started += StartMatch;
@@ -141,7 +142,7 @@ namespace Volleyball.Game
         {
             demo = false;
             setup = chosen;
-            if (!touring) PlayerPrefs.SetInt(PlaceKey, (int)chosen.Place);
+            if (!touring && chosen.Level == null) PlayerPrefs.SetInt(PlaceKey, (int)chosen.Place);
             place.Show(chosen.Place);
             place.Finish();
             matchCamera.Angle = touring ? MatchCamera.UsualFor(chosen.Mode) : (CameraAngle)PlayerPrefs.GetInt(AngleKey, (int)MatchCamera.UsualFor(chosen.Mode));
@@ -298,7 +299,7 @@ namespace Volleyball.Game
                 if (finished || letters) screen.Show(menu);
                 return;
             }
-            place.Show(menu.Setup.Place);
+            place.Show(menu.ShownPlace);
             // The near side of the player goes the way the stick goes.
             shownTurn = Mathf.Repeat(shownTurn - press.Turn * 170 * Time.deltaTime, 360);
             controllers.Repeats = page == MenuPage.Builder;
@@ -326,8 +327,8 @@ namespace Volleyball.Game
             else if (press.Back) menu.Back();
             if (state != State.Menu) return;
 
-            // Going back to the title from a finished match starts the background match again.
-            if (menu.Page == MenuPage.Title && !demo) StartDemo();
+            // Leaving a finished match starts the background match again.
+            if (menu.Page != MenuPage.Result && menu.Page != MenuPage.Pick && menu.Page != MenuPage.Settings && !demo) StartDemo();
             if (changed || device != menu.Device || phones != menu.PhonesConnected) screen.Show(menu);
         }
 
@@ -621,7 +622,7 @@ namespace Volleyball.Game
 
         void OnGUI()
         {
-            if (state == State.Playing && Event.current.type == EventType.Repaint) hud.Draw(controllers.Device);
+            if (state == State.Playing && Event.current.type == EventType.Repaint) hud?.Draw(controllers.Device);
         }
 
         void BuildCamera()

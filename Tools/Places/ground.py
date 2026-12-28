@@ -234,6 +234,41 @@ def rock(size=1024, moss_amount=0.0, low=(0.30, 0.285, 0.26), high=(0.60, 0.575,
     return np.clip(color * (0.62 + light * 0.76)[..., None], 0, 1), normals(height, 0.95)
 
 
+def heat(t):
+    """The color of lava, from cold crust at 0 to white hot at 1."""
+    t = np.clip(t, 0, 1)
+    return np.stack([smooth(0.02, 0.45, t), smooth(0.16, 0.92, t) * 0.78, smooth(0.70, 1.25, t) * 0.45], -1)
+
+
+def lava(size=1024):
+    """Nine metres of a lava lake: dark plates of crust with bright cracks between them, and open pools where it wells up."""
+    u, v = grid(size)
+    bend_u, bend_v = perlin(u, v, 6, 14) * 0.05, perlin(u, v, 6, 15) * 0.05
+    out = np.zeros((size, size), np.float32)
+    for count, reach, power, seed in ((26, 0.20, 1.0, 3), (150, 0.13, 0.62, 4), (700, 0.10, 0.34, 5)):
+        near, far, _ = cells(size, count, seed)
+        gap = ndimage.map_coordinates(far - near, [((1 - v + bend_v) * size) % size, ((u + bend_u) * size) % size], order=1, mode='grid-wrap')
+        out = np.maximum(out, np.exp(-(gap / reach) ** 1.3) * power)
+    pools = smooth(0.52, 0.74, layered(u, v, 3, 5, 70))
+    crust = layered(u, v, 18, 5, 71)
+    hot = np.clip(out * (0.55 + 0.7 * layered(u, v, 5, 3, 72)) + pools * (0.55 + 0.35 * layered(u, v, 12, 4, 73)), 0, 1)
+    plate = mix((0.035, 0.028, 0.026), (0.13, 0.105, 0.095), crust)
+    return np.clip(plate * (1 - hot)[..., None] + heat(hot), 0, 1)
+
+
+def lava_fall(wide=512, high=1024):
+    """Lava running down a wall in bright streaks with islands of crust. It repeats up and down."""
+    v, u = np.mgrid[0:high, 0:wide].astype(np.float32)
+    u, v = u / wide, 1 - v / high
+    bend = perlin(u, v, 4, 5, cells_v=3) * 0.06
+    streak = layered(u + bend, v, 18, 4, 21, cells_v=2)
+    broad = layered(u + bend, v, 5, 4, 22, cells_v=3)
+    side = smooth(0.0, 0.22, u) * smooth(1.0, 0.78, u)
+    hot = np.clip((streak * 0.6 + broad * 0.55 - 0.28) * 1.75 * (0.35 + 0.65 * side), 0, 1)
+    crust = layered(u, v, 30, 3, 23, cells_v=30)
+    return np.clip(mix((0.04, 0.03, 0.028), (0.14, 0.10, 0.09), crust) * (1 - hot)[..., None] + heat(hot), 0, 1)
+
+
 def brick(size=1024, across=8, down=24, low=(0.42, 0.155, 0.105), high=(0.62, 0.275, 0.19), mortar=(0.66, 0.62, 0.56)):
     """Red brick in running bond, 1.8 metres of it each way."""
     u, v = grid(size)

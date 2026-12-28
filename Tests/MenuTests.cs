@@ -15,7 +15,7 @@ static class MenuTests
         var menu = new GameMenu();
         MatchSetup started = null;
         menu.Started += s => started = s;
-        menu.Confirm(0, "Keyboard");
+        menu.Confirm(0, "Keyboard"); menu.Confirm(0, "Keyboard");
         for (int i = 0; i < 4; i++) { menu.Move(1); menu.Confirm(0, "Keyboard"); }
         check(menu.Page == MenuPage.Settings && menu.Setup.Picks.Distinct().Count() == 4, "choosing players never picks the same one twice");
         menu.Move(1); menu.Side(1);     // the court
@@ -25,7 +25,7 @@ static class MenuTests
         check(started != null && started.Place == Place.Campus && started.Points == 15 && started.Difficulty == Difficulty.Medium && started.Mode == GameMode.Solo, "match settings can be changed before starting");
 
         // With a friend: both have to join with different controllers.
-        menu.OpenTitle(); menu.Move(1); menu.Confirm(0, "A");
+        menu.OpenTitle(); menu.Confirm(0, "A"); menu.Side(1); menu.Confirm(0, "A");
         menu.Confirm(5, "PS5 controller"); menu.Confirm(5, "PS5 controller");
         bool waits = menu.Page == MenuPage.Join && menu.People.Count == 1;
         menu.Confirm(9, "iPhone"); menu.Confirm(5, "PS5 controller");
@@ -35,16 +35,17 @@ static class MenuTests
         int windows = 0, quits = 0;
         menu.WindowChanged += () => windows++; menu.Quit += () => quits++;
         menu.OpenTitle();
-        var title = new Recorder(); menu.Draw(title);
-        int spot = title.Texts.FindIndex(t => t.text.StartsWith("Full screen"));
-        menu.Point(title.Texts[spot].x + 5, title.Texts[spot].y + 5); menu.Confirm(0, "A");
-        check(windows == 1 && quits == 0, "the title can change between full screen and a window");
+        menu.Move(1); menu.Side(2); menu.Side(1); menu.Side(1); menu.Confirm(0, "A");
+        menu.Side(1); menu.Confirm(0, "A"); menu.Back(); menu.Move(-1); menu.Move(1); menu.Move(1); menu.Side(-1); menu.Side(-1); menu.Move(1);
+        check(windows == 1 && quits == 0, "the settings can change between full screen and a window");
 
         bool overlap = false, outside = false;
+        var missing = new System.Collections.Generic.HashSet<string>();
         foreach ((string name, GameMenu page) in Pages())
         {
             var recorder = new Recorder();
             page.Draw(recorder);
+            missing.UnionWith(recorder.Missing);
             foreach (var a in recorder.Texts)
             {
                 if (a.x < 0 || a.right > 1900 || a.bottom > 1075) { outside = true; Console.WriteLine($"   outside on {name}: {a.text}"); }
@@ -53,6 +54,7 @@ static class MenuTests
             }
         }
         check(!overlap && !outside, "every menu's text fits");
+        check(missing.Count == 0, "every menu picture is there" + string.Join(", ", missing));
 
         // Whole matches
         int[] wins = new int[2];
@@ -77,6 +79,7 @@ static class MenuTests
         }
         check(fair, $"matches end at the winning score with a two point lead ({wins[0]}-{wins[1]} over 20)");
         Building(check);
+        Careers(check);
         Friends(check);
         Phones(check);
     }
@@ -127,7 +130,7 @@ static class MenuTests
         var menu = new GameMenu();
         menu.Saved += _ => saves++;
         menu.Removed += _ => removes++;
-        menu.Move(3); menu.Confirm(0, ""); menu.Confirm(0, "");
+        menu.Open(MenuPage.MyPlayers); menu.Confirm(0, "");
         BuilderScreen builder = menu.Builder;
         menu.Move(1);
         int speed = builder.Player[Rating.Speed];
@@ -147,13 +150,121 @@ static class MenuTests
         while (menu.Shown.Custom == null) menu.Move(1);
         for (int i = 0; i < 5; i++) menu.Confirm(0, "");
         bool plays = used != null && used.Card(0).Custom == builder.Player && used.Stats()[0].HeightMeters == builder.Player.HeightCm / 100f;
-        menu.OpenTitle(); menu.Confirm(0, ""); menu.Confirm(0, "");
+        menu.Open(MenuPage.MyPlayers); menu.Confirm(0, "");
         menu.Move(-1); menu.Side(-1); menu.Move(-1); menu.Confirm(0, "");
         bool asks = Roster.Custom.Count == 1;
         menu.Confirm(0, "");
         check(lowered && listed && plays && saves == 1, "a player can be built, named and used in a match");
         check(asks && removes == 1 && Roster.Players.Length == 6 && menu.Setup.Picks.Distinct().Count() == 4 && menu.Setup.Picks.All(p => p >= 0 && p < 6),
             "deleting asks twice, and matches pick somebody else");
+    }
+
+    /// <summary>Plays until the match is over with one team hardly reacting.</summary>
+    static void Lose(Match match, int team)
+    {
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id) { Skill = p.Team == team ? -4 : 0.9f }).ToArray();
+        var inputs = new PlayerInput[4];
+        for (int tick = 0; tick < 120 * 60 * 20 && match.Phase != Phase.MatchOver; tick++)
+        {
+            for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+            match.Step(inputs);
+        }
+    }
+
+    // The whole career, from the first page to the crown.
+    static void Careers(Action<bool, string> check)
+    {
+        int[] limits = { 75, 75, 75, 85, 85, 85, 95, 95, 95, 99, 99 };
+        var career = new Career();
+        career.Begin(BuilderScreen.Fresh(new Random(5)));
+        bool climbs = career.Player.Overall == 75 && career.Limit == 75, fits = true;
+        for (int i = 0; i < 10; i++)
+        {
+            climbs &= career.Limit == limits[i] && !career.Win(Career.Levels[(i + 1) % 10]) && career.Open(Career.Levels[i]) && (i == 9 || !career.Open(Career.Levels[i + 1]));
+            climbs &= career.Win(Career.Levels[i]);
+            career.Player.SpendRest();
+            fits &= Math.Abs(career.Player.Overall - limits[i + 1]) <= 1 && career.Player.Overall <= limits[i + 1];
+        }
+        check(climbs && fits && career.Finished, "winning levels in order takes a player from 75 to 85, 95 and 99");
+        check(Career.Levels[9].Place == Place.Volcano && Career.Levels[9].Difficulty == Difficulty.Impossible && Career.Levels.Zip(Career.Levels.Skip(1)).All(p => p.First.Skill < p.Second.Skill && p.First.Rivals[0].Overall <= p.Second.Rivals[0].Overall),
+            "every level is harder than the one before, and the last is in the volcano on Impossible");
+        var again = new Career();
+        again.Load(career.Save());
+        bool safe = again.Save() == career.Save();
+        again.Load("Beaten=99\nPartner=Nobody\nId=career\nLimit=99\nRatings=99,99,99,99,99,99,99,99");
+        safe &= again.Beaten == 10 && again.Player.PointsLeft >= 0;
+        again.Load("Beaten=0\nId=career\nLimit=99\nRatings=99,99,99,99,99,99,99,99");
+        safe &= again.Player.Overall <= 75 && again.Setup(Career.Levels[0]).Stats().Length == 4;
+        again.Load("junk");
+        check(safe && again.Player == null, "a career saves and loads the same, and a broken save is made safe");
+
+        // Start one from the menu, win and lose, and see what the builder offers.
+        var menu = new GameMenu();
+        MatchSetup started = null;
+        int saves = 0;
+        menu.Started += s => started = s;
+        menu.CareerChanged += () => saves++;
+        menu.Side(1); menu.Confirm(0, ""); menu.Confirm(0, "");
+        bool built = menu.Page == MenuPage.Builder && menu.Builder.Player.Limit == 75;
+        System.Collections.Generic.HashSet<HeadStyle> Hats()
+        {
+            menu.Build(menu.Career.Player);
+            menu.Move(-1); for (int i = 0; i < 3; i++) menu.Side(1);
+            menu.Move(7);
+            var seen = new System.Collections.Generic.HashSet<HeadStyle>();
+            for (int i = 0; i < 12; i++) { menu.Side(1); seen.Add(menu.Builder.Player.Head); }
+            menu.Back();
+            return seen;
+        }
+        int hats = Hats().Count;
+        bool ladder = menu.Page == MenuPage.Career;
+        menu.Side(1); menu.Confirm(0, "");
+        bool closed = started == null;
+        menu.Side(-1); menu.Confirm(0, "");
+        bool plays = started?.Level?.Number == 1 && started.Card(0).Custom == menu.Career.Player && started.Card(2).ShortName == "Sandy";
+        var lost = new Match(started.Stats(), 3, 1);
+        Lose(lost, 0);
+        menu.OpenResult(lost, new MatchStats(lost));
+        bool stays = lost.Winner == 1 && menu.Career.Beaten == 0;
+        started = null; menu.Confirm(0, "");
+        var beat = new Match(started.Stats(), 3, 1);
+        Lose(beat, 1);
+        int before = saves;
+        menu.OpenResult(beat, new MatchStats(beat));
+        bool goes = beat.Winner == 0 && menu.Career.Beaten == 1 && saves == before + 1;
+        menu.Confirm(0, "");
+        check(built && ladder && closed && plays && stays && goes && menu.Page == MenuPage.Career, "a career starts from the menu, and only a win opens the next level");
+        check(hats == 4 && Hats().Count == 5, "hats show up in the builder once they're won");
+        menu.Build(menu.Career.Player);
+        menu.Move(-1); menu.Side(-1); menu.Move(-1); menu.Confirm(0, ""); menu.Confirm(0, "");
+        check(menu.Career.Player == null && Roster.Players.Length == 6 && menu.Page == MenuPage.Title, "a career can be started over");
+    }
+
+    /// <summary>How often a team that plays like a decent person wins each level, with the player as good as they can be by then.</summary>
+    public static double[] Odds(float skill, int matches)
+    {
+        var career = new Career();
+        career.Begin(new CustomPlayer { Id = "test" }.Tap(p => p.Become(4)));
+        return Career.Levels.Select(level =>
+        {
+            int won = 0;
+            System.Threading.Tasks.Parallel.For(0, matches, seed =>
+            {
+                MatchSetup setup = career.Setup(level);
+                var match = new Match(setup.Stats(), seed, setup.Points);
+                var ai = match.Players.Select(p => new ComputerPlayer(match, p, seed * 9 + p.Id) { Skill = p.Team == 0 ? skill : setup.ComputerSkill }).ToArray();
+                var inputs = new PlayerInput[4];
+                for (int tick = 0; tick < 120 * 60 * 30 && match.Phase != Phase.MatchOver; tick++)
+                {
+                    for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+                    match.Step(inputs);
+                }
+                if (match.Winner == 0) System.Threading.Interlocked.Increment(ref won);
+            });
+            career.Win(level);
+            career.Player.SpendRest();
+            return won / (double)matches;
+        }).ToArray();
     }
 
     // Two people on one team each drive only their own player, and two people can face each other.
@@ -200,36 +311,61 @@ static class MenuTests
     public static System.Collections.Generic.IEnumerable<(string, GameMenu)> Pages()
     {
         yield return ("title", new GameMenu());
-        var join = new GameMenu(); join.Move(2); join.Confirm(0, ""); join.Confirm(1, "PS5 controller"); yield return ("join", join);
+        foreach (MenuPage page in new[] { MenuPage.Play, MenuPage.Controllers, MenuPage.Options }) yield return (page.ToString().ToLower(), new GameMenu().Tap(m => m.Open(page)));
+        var join = new GameMenu(); join.Open(MenuPage.Play); join.Side(1); join.Side(1); join.Confirm(0, ""); join.Confirm(1, "PS5 controller"); yield return ("join", join);
         for (int mode = 0; mode < 3; mode++)
         {
-            var pick = new GameMenu(); pick.Move(mode); pick.Confirm(0, "");
+            var pick = new GameMenu(); pick.Open(MenuPage.Play); for (int i = 0; i < mode; i++) pick.Side(1); pick.Confirm(0, "");
             if (mode > 0) { pick.Confirm(1, "a"); pick.Confirm(2, "b"); pick.Confirm(1, "a"); }
             for (int i = 0; i < mode + 1; i++) pick.Confirm(1, "a");
             yield return ("pick" + mode, pick);
         }
-        var settings = new GameMenu(); settings.Confirm(0, ""); for (int i = 0; i < 4; i++) settings.Confirm(0, ""); yield return ("settings", settings);
+        var settings = new GameMenu(); settings.PlaySolo(); for (int i = 0; i < 4; i++) settings.Confirm(0, ""); yield return ("settings", settings);
         // The longest names that can be typed, and a full list.
         var made = new[] { ("Maximillian", "Montgomery"), ("Riley", "Okafor"), ("Jo", "Li"), ("Wolfgang", "Wimmerman"), ("Sage", "Moss"), ("Quinn", "Diaz") }
             .Select((n, i) => new CustomPlayer { FirstName = n.Item1, LastName = n.Item2, Woman = i % 2 == 0, Hair = (HairStyle)(i + 2) }.Tap(p => p.Become(i % 5))).ToArray();
         for (int t = 0; t < 5; t++)
             yield return ("builder" + t, new GameMenu().Tap(m => { m.Build(made[t % 2]); m.Move(-1); for (int i = 0; i < t; i++) m.Side(1); m.Move(t == 0 ? 7 : 1); }));
-        yield return ("mine-empty", new GameMenu().Tap(m => { m.Move(3); m.Confirm(0, ""); }));
+        yield return ("mine-empty", new GameMenu().Tap(m => { m.Open(MenuPage.MyPlayers); }));
         Roster.Custom.AddRange(made);
         Roster.Refresh();
-        yield return ("mine", new GameMenu().Tap(m => { m.Move(3); m.Confirm(0, ""); }));
-        yield return ("pick-many", new GameMenu().Tap(m => { m.Confirm(0, ""); for (int i = 0; i < 3; i++) { m.Move(5 + i); m.Confirm(0, ""); } }));
+        yield return ("mine", new GameMenu().Tap(m => { m.Open(MenuPage.MyPlayers); }));
+        yield return ("pick-many", new GameMenu().Tap(m => { m.PlaySolo(); for (int i = 0; i < 3; i++) { m.Move(5 + i); m.Confirm(0, ""); } }));
+        yield return ("career-start", new GameMenu().Tap(m => m.Open(MenuPage.Career)));
+        foreach (int beaten in new[] { 0, 3, 8, 10 })
+        {
+            var career = new Career();
+            career.Begin(made[0]);
+            for (int i = 0; i < beaten; i++) career.Win(Career.Levels[i]);
+            foreach (int at in beaten == 3 ? new[] { 0, 1, 9 } : new[] { 0 })
+                yield return ($"career-{beaten}-{at}", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Open(MenuPage.Career); if (at > 0) { m.Side(1); m.Move(at == 1 ? 2 : 1); if (at == 1) m.Move(1); } }));
+            if (beaten == 3) yield return ("title-career", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Side(1); }));
+            if (beaten == 3) yield return ("builder-career", new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Build(m.Career.Player); m.Move(-1); for (int i = 0; i < 3; i++) m.Side(1); m.Move(2); }));
+        }
         Roster.Custom.Clear();
+        Roster.Career = null;
         Roster.Refresh();
-        yield return ("phone", new GameMenu().Tap(m => { m.Move(4); m.Confirm(0, ""); m.PhoneAddress = "http://192.168.1.23:8080/?k=ab3de5gh"; m.PhonesConnected = 1; }));
-        yield return ("sound", new GameMenu().Tap(m => { m.Move(6); m.Confirm(0, ""); m.Side(3); }));
-        yield return ("controls", new GameMenu().Tap(m => { m.Move(5); m.Confirm(0, ""); m.Side(-1); }));
+        yield return ("phone", new GameMenu().Tap(m => { m.Open(MenuPage.Phone); m.PhoneAddress = "http://192.168.1.23:8080/?k=ab3de5gh"; m.PhonesConnected = 1; }));
+        yield return ("sound", new GameMenu().Tap(m => { m.Open(MenuPage.Sound); m.Side(3); }));
+        yield return ("controls", new GameMenu().Tap(m => { m.Open(MenuPage.Controls); m.Side(-1); }));
         var match = new Match(new MatchSetup().Stats(), 5, 11);
         var stats = new MatchStats(match);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id)).ToArray();
         var inputs = new PlayerInput[4];
         while (match.Phase != Phase.MatchOver) { for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think(); match.Step(inputs); }
         yield return ("result", new GameMenu().Tap(m => m.OpenResult(match, stats)));
+        // The levels with the most to say, won.
+        foreach (int number in new[] { 3, 10 })
+        {
+            var career = new Career();
+            career.Begin(made[0]);
+            for (int i = 0; i < number - 1; i++) career.Win(Career.Levels[i]);
+            var win = new Match(career.Setup(Career.Levels[number - 1]).Stats(), 1, 1);
+            Lose(win, 1);
+            yield return ("result-career-" + number, new GameMenu().Tap(m => { m.LoadCareer(career.Save()); m.Open(MenuPage.Career); m.Confirm(0, ""); m.OpenResult(win, new MatchStats(win)); }));
+        }
+        Roster.Career = null;
+        Roster.Refresh();
     }
 
     static T Tap<T>(this T item, Action<T> action) { action(item); return item; }

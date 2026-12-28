@@ -23,14 +23,17 @@ namespace Volleyball.Core
     {
         public const int MostCustom = 6;
 
-        /// <summary>Everyone who can be picked: the six original players, then the ones people built.</summary>
+        /// <summary>Everyone who can be picked: the six original players, then the ones people built, then the career player.</summary>
         public static PlayerCard[] Players { get; private set; }
         public static readonly List<CustomPlayer> Custom = new List<CustomPlayer>();
+
+        /// <summary>The career player, once there is one. They can also play in other matches.</summary>
+        public static CustomPlayer Career;
 
         static Roster() => Refresh();
 
         /// <summary>Call after adding, changing or removing a built player.</summary>
-        public static void Refresh() => Players = original.Concat(Custom.Select(p => p.ToCard())).ToArray();
+        public static void Refresh() => Players = original.Concat(Custom.Concat(Career == null ? Enumerable.Empty<CustomPlayer>() : new[] { Career }).Select(p => p.ToCard())).ToArray();
 
         public static PlayerCard Find(string id) => Players.FirstOrDefault(p => p.Id == id);
 

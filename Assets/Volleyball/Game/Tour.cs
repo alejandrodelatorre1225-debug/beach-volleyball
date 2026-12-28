@@ -10,7 +10,7 @@ namespace Volleyball.Game
 {
     /// <summary>
     /// Run the finished game with "-tour folder" and it plays itself, measures its speed,
-    /// saves pictures and video frames for the project page, then closes. Add "-places" to look at the courts only.
+    /// saves pictures and video frames for the project page, then closes. Add "-places" to look at the courts only, or "-career" for the menu and the career.
     /// </summary>
     public partial class VolleyballGame
     {
@@ -46,6 +46,12 @@ namespace Volleyball.Game
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-close") >= 0)
             {
                 yield return Close(folder, report);
+                Application.Quit();
+                yield break;
+            }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-career") >= 0)
+            {
+                yield return CareerTour(folder, report);
                 Application.Quit();
                 yield break;
             }
@@ -267,6 +273,100 @@ namespace Volleyball.Game
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
         }
 
+        /// <summary>Every page made of tiles, a career from start to end, and every hat and jersey it unlocks.</summary>
+        IEnumerator CareerTour(string folder, StringBuilder report)
+        {
+            IEnumerator Page(string name, float wait = 0.6f)
+            {
+                screen.Show(menu);
+                yield return new WaitForSeconds(wait);
+                yield return Picture(folder, name);
+            }
+            foreach (MenuPage page in new[] { MenuPage.Title, MenuPage.Play, MenuPage.Controllers, MenuPage.Options })
+            {
+                menu.Open(page);
+                yield return Page("menu-" + page);
+            }
+            string before = BuiltPlayers.LoadCareer();
+            menu.LoadCareer("");
+            menu.Open(MenuPage.Career);
+            yield return Page("career-start");
+            CustomPlayer star = TourPlayers()[0];
+            menu.Career.Begin(star);
+            star = menu.Career.Player;
+            star.SpendRest();
+            string text = menu.Career.Save();
+            menu.LoadCareer(text);
+            report.AppendLine("A saved career reads back the same: " + (menu.Career.Save() == text));
+            menu.Open(MenuPage.Career);
+            yield return Page("career-0", 3);
+
+            // Play the first level nearly to its end, with the computer helping.
+            menu.Confirm(-1, "Tour");
+            for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 1 });
+            match.Score[0] = setup.Points - 1;
+            yield return new WaitForSeconds(4);
+            yield return Picture(folder, "career-match");
+            float until = Time.time + 180;
+            while (Time.time < until && state != State.Menu) yield return null;
+            yield return Page("career-result", 1);
+            report.AppendLine($"First level: {match.Score[0]} to {match.Score[1]}, levels beaten {menu.Career.Beaten}");
+
+            foreach (CareerLevel level in Career.Levels) menu.Career.Win(level);
+            menu.Career.Player.SpendRest();
+            Roster.Refresh();
+            menu.Open(MenuPage.Career);
+            yield return Page("career-end", 4);
+            report.AppendLine($"After every level: {menu.Career.Player.Overall} overall");
+
+            // One player for every hat, with a jersey each, from the front and the back.
+            menu.Build(menu.Career.Player);
+            menu.Move(-1);
+            for (int i = 0; i < 3; i++) menu.Side(1);
+            HeadStyle[] hats = { HeadStyle.PartyHat, HeadStyle.Propeller, HeadStyle.ChefHat, HeadStyle.Shark, HeadStyle.Viking, HeadStyle.Crown };
+            ShirtPattern[] patterns = { ShirtPattern.Tiger, ShirtPattern.Checks, ShirtPattern.Leopard, ShirtPattern.Lightning, ShirtPattern.Lava, ShirtPattern.Tiger };
+            for (int i = 0; i < hats.Length; i++)
+            {
+                (menu.Career.Player.Head, menu.Career.Player.Pattern) = (hats[i], patterns[i]);
+                shownTurn = 0;
+                yield return Page("hat-" + hats[i], 1.5f);
+                shownTurn = 150;
+                yield return Page("hat-" + hats[i] + "-back", 0.3f);
+            }
+            shownTurn = 0;
+            menu.Back();
+            File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
+
+            // The last level, and clean pictures of two courts for the menu's own tiles.
+            CustomPlayer[] made = TourPlayers();
+            for (int i = 0; i < made.Length; i++) (made[i].Head, made[i].Pattern) = (hats[i + 2], patterns[i + 1]);
+            Roster.Custom.Clear();
+            Roster.Custom.AddRange(made);
+            Roster.Refresh();
+            foreach (Place kind in new[] { Place.Volcano, Place.Beach })
+            {
+                StartMatch(new MatchSetup { Picks = kind == Place.Volcano ? new[] { 6, 7, 8, 9 } : new[] { 1, 0, 2, 4 }, Points = 21, Place = kind });
+                for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+                yield return new WaitForSeconds(2);
+                yield return Measure("Match on " + kind, report);
+                for (int i = 0; i < 3; i++)
+                {
+                    yield return new WaitForSeconds(1.7f);
+                    yield return Picture(folder, $"{kind}-{i}");
+                }
+                hud = null;
+                for (int i = 0; i < 12; i++)
+                {
+                    if (i == 6) SwitchCamera();
+                    yield return new WaitForSeconds(1.1f);
+                    yield return Picture(folder, $"{kind}-clean-{i:00}");
+                }
+            }
+            menu.LoadCareer(before);
+            report.AppendLine("The saved career on this computer is unchanged: " + (BuiltPlayers.LoadCareer() == before));
+            File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
+        }
+
         /// <summary>Records the menu, a match on every court and the pause menu, and notes when each part starts.</summary>
         IEnumerator Listen(string folder)
         {
@@ -275,8 +375,7 @@ namespace Volleyball.Game
             void Note(string what) => notes.AppendLine($"{recorder.Length:0.00} {what}");
             Note("title");
             yield return new WaitForSeconds(12);
-            menu.Move(6);
-            menu.Confirm(-1, "Tour");
+            menu.Open(MenuPage.Sound);
             screen.Show(menu);
             yield return Picture(folder, "sound");
             menu.OpenTitle();

@@ -13,17 +13,37 @@ namespace Volleyball.Core
         {
             string sex = p.Woman ? "female" : "male";
             var files = new List<string> { $"{sex}-{Shirt(p.Shirt)}-{(p.Shorts == ShortsStyle.Short ? "short" : "long")}" };
-            bool cap = p.Head == HeadStyle.Cap || p.Head == HeadStyle.BackwardsCap;
+            // Everything but a headband and a party hat covers the head like a cap.
+            bool cap = p.Head == HeadStyle.Cap || p.Head == HeadStyle.BackwardsCap || p.Head > HeadStyle.PartyHat;
             HairStyle hair = p.Hair;
             // Big hair is flattened to a shorter style under a cap.
             if (cap && hair == HairStyle.Afro) hair = HairStyle.Curly;
-            if (cap && hair == HairStyle.Mohawk) hair = HairStyle.Buzz;
+            if ((cap || p.Head == HeadStyle.PartyHat) && hair == HairStyle.Mohawk) hair = HairStyle.Buzz;
             if (hair > HairStyle.Buzz) files.Add($"{sex}-{(cap ? "under" : "hair")}-{hair.ToString().ToLowerInvariant()}");
-            if (cap) files.Add($"{sex}-cap-{(p.Head == HeadStyle.Cap ? "front" : "back")}");
+            if (p.Head >= HeadStyle.PartyHat) files.Add($"{sex}-hat-{Hat(p.Head)}");
+            else if (cap) files.Add($"{sex}-cap-{(p.Head == HeadStyle.Cap ? "front" : "back")}");
             if (p.Head == HeadStyle.Headband)
                 files.Add($"{sex}-band-{(hair <= HairStyle.Buzz ? "buzz" : hair >= HairStyle.Ponytail ? "tied" : hair.ToString().ToLowerInvariant())}");
             if (p.Glasses) files.Add($"{sex}-glasses");
             return files;
+        }
+
+        static string Hat(HeadStyle head) =>
+            head == HeadStyle.PartyHat ? "party" : head == HeadStyle.ChefHat ? "chef" : head.ToString().ToLowerInvariant();
+
+        /// <summary>True for a part that comes with its own colours.</summary>
+        public static bool HasColours(string file) => file.Contains("-hat-");
+
+        /// <summary>Colours a silly hat. Only the parts marked for it take the accent colour.</summary>
+        public static void Hat(CustomPlayer p, byte[] from, byte[] to)
+        {
+            Vector3 accent = Palette.Cloth[p.Accent].color;
+            for (int i = 0; i < from.Length; i += 4)
+            {
+                var c = new Vector3(from[i], from[i + 1], from[i + 2]) / 255f;
+                if (from[i + 3] > 220) Put(to, i, accent * c, 0.13f);
+                else Put(to, i, c, from[i + 3] / 255f / 0.7f);
+            }
         }
 
         static string Shirt(ShirtStyle style) => style == ShirtStyle.Tank ? "tank" : style == ShirtStyle.TShirt ? "tee" : "long";
@@ -50,9 +70,10 @@ namespace Volleyball.Core
             Vector3 skin = Palette.Skin[p.Skin], hair = Palette.Hair[p.HairColor].color, eyes = Palette.Eyes[p.Eyes].color;
             Vector3 accent = Palette.Cloth[p.Accent].color, dark = team * 0.12f + new Vector3(0.05f, 0.05f, 0.07f);
             // An accent close to the team's colour would hide the number. Over a pale pattern, the number is dark with a white edge.
-            bool pale = (p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes) && accent.X * 0.3f + accent.Y * 0.6f + accent.Z * 0.1f > 0.6f;
+            bool busy = p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes || p.Pattern >= ShirtPattern.Tiger;
+            bool pale = (p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes || p.Pattern == ShirtPattern.Checks) && accent.X * 0.3f + accent.Y * 0.6f + accent.Z * 0.1f > 0.6f;
             Vector3 edge = pale ? Vector3.One : dark;
-            Vector3 number = pale ? dark : p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes ? Vector3.One : Vector3.Distance(accent, team) < 0.45f || accent.Y + accent.X + accent.Z < 0.5f && team.Length() < 0.4f ? Vector3.One : accent;
+            Vector3 number = pale ? dark : busy ? Vector3.One : Vector3.Distance(accent, team) < 0.45f || accent.Y + accent.X + accent.Z < 0.5f && team.Length() < 0.4f ? Vector3.One : accent;
             Vector3 red = skin * (skin.X > 0.5f ? new Vector3(0.95f, 0.66f, 0.63f) : new Vector3(0.92f, 0.68f, 0.68f));
             Vector3 shorts = ShortsColor(p, team, accent, dark);
             Vector3 stripe = Vector3.Distance(shorts, accent) < 0.2f ? (shorts.Length() > 0.9f ? dark : Vector3.One * 0.9f) : accent;
@@ -89,6 +110,7 @@ namespace Volleyball.Core
                     else if (y >= shirtFrom)
                     {
                         c = a > 0.9f ? accent
+                            : x >= sleevesFrom && p.Pattern >= ShirtPattern.Tiger ? Wild(p.Pattern, new Vector3((x - sleevesFrom) / (float)half * 1.4f + 3, g * 0.55f, y / (float)height), team, accent, dark)
                             : x >= sleevesFrom ? p.Pattern == ShirtPattern.Fade ? Vector3.Lerp(dark, team, Math.Clamp((g - 0.1f) * 1.6f, 0, 1)) : team
                             : ShirtColor(p, r * 2 - 1, g, a / 0.85f * 3.2f - 1, team, accent, dark, number, edge, digits);
                         c *= b;
@@ -189,11 +211,111 @@ namespace Volleyball.Core
                     c = Vector3.Lerp(team, dark, Soft(-0.02f, 0.02f, x));
                     break;
             }
+            if (p.Pattern >= ShirtPattern.Tiger) c = Wild(p.Pattern, new Vector3(x * AcrossToUp, up, z * 0.16f), team, accent, dark);
             float size = facing > 0 ? FrontSize : BackSize;
             float ink = Ink(digits, p.Number, x * facing * AcrossToUp / size, (up - NumberUp) / size);
             if (ink <= 0) return c;
             // A thin edge keeps the number readable over any pattern.
             return ink < 0.5f ? Vector3.Lerp(c, edge, ink * 2) : Vector3.Lerp(edge, number, ink * 2 - 1);
+        }
+
+        // ---------------------------------------------------------------- the patterns a career unlocks
+
+        /// <param name="q">A place on the shirt. One is as far as from the hem to the shoulders.</param>
+        static Vector3 Wild(ShirtPattern pattern, Vector3 q, Vector3 team, Vector3 accent, Vector3 dark)
+        {
+            var black = new Vector3(0.035f, 0.032f, 0.04f);
+            switch (pattern)
+            {
+                case ShirtPattern.Tiger:
+                {
+                    // Bands around the body that bend, split and end in points, thickest at the sides.
+                    float bend = Noise(q * 4.2f, 1) * 0.20f + Noise(q * 11, 2) * 0.05f, middle = Math.Abs(q.X);
+                    float band = (q.Y + bend + middle * 0.25f) * 8.5f;
+                    float away = Math.Abs(band - MathF.Floor(band) - 0.5f) * 2;
+                    float thick = -0.42f + 1.25f * Noise(new Vector3(q.X * 7, MathF.Floor(band) * 3.7f, q.Z * 5), 3) + 0.85f * Soft(0.0f, 0.24f, middle);
+                    float stripe = Soft(thick * 0.62f + 0.05f, thick * 0.62f - 0.05f, away), edge = Soft(thick * 0.62f + 0.24f, thick * 0.62f + 0.10f, away);
+                    return Vector3.Lerp(Vector3.Lerp(team, accent, 0.75f * edge), black, stripe);
+                }
+                case ShirtPattern.Checks:
+                {
+                    const float size = 0.085f;
+                    float a = Wave((q.X + q.Z * 0.6f) / size), b = Wave(q.Y / size);
+                    return Vector3.Lerp(team, accent, Soft(-0.06f, 0.06f, a * b));
+                }
+                case ShirtPattern.Leopard:
+                {
+                    // Rings that are broken in places, with a warm middle.
+                    (float near, float next, float seed) = Spots((q + Vector3.One * (Noise(q * 14, 5) * 0.022f)) * 9.5f);
+                    float size = 0.30f + 0.10f * seed, ring = Math.Abs(near - size), broken = Noise(q * 26 + Vector3.One * (seed * 9), 6);
+                    float ink = Soft(0.135f, 0.085f, ring) * Soft(0.30f, 0.42f, broken + 0.12f * seed) * Soft(0.03f, 0.10f, next - near);
+                    Vector3 c = Vector3.Lerp(team, Vector3.Lerp(team, accent, 0.8f), Soft(size, size - 0.10f, near));
+                    return Vector3.Lerp(c, black, ink);
+                }
+                case ShirtPattern.Lightning:
+                {
+                    Vector3 c = Vector3.Lerp(dark, team, Soft(-0.1f, 0.75f, q.Y + 0.25f * (Noise(q * 5, 7) - 0.5f)));
+                    float glow = 0, core = 0;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        // A line that jumps left and right on its way down, thinner toward the end.
+                        float step = q.Y * 7 + i * 0.37f, at = MathF.Floor(step), t = step - at;
+                        float Jump(float k) => (Hash((int)k + 40, i, 3) - 0.5f) * 0.17f;
+                        float line = (i - 1) * 0.23f + Jump(at) + (Jump(at + 1) - Jump(at)) * t + (q.Y - 0.5f) * 0.18f;
+                        float far = Math.Abs(q.X - line), wide = 0.006f + 0.016f * q.Y;
+                        glow = Math.Max(glow, Soft(wide * 4.5f, wide, far));
+                        core = Math.Max(core, Soft(wide, wide * 0.5f, far));
+                    }
+                    return Vector3.Lerp(Vector3.Lerp(c, accent, 0.85f * glow), Vector3.One * 0.97f, core);
+                }
+                default:
+                {
+                    // Dark crust with bright cracks, hotter toward the hem.
+                    (float near, float next, float seed) = Spots((q + Vector3.One * (Noise(q * 9, 8) * 0.05f)) * 6.5f);
+                    float heat = 1.15f - 0.75f * q.Y, gap = next - near;
+                    float hot = Math.Clamp((Soft(0.20f, 0.0f, gap) * 0.9f + Soft(0.55f, 0, gap) * 0.25f) * (heat + 0.35f * Noise(q * 7, 9)), 0, 1);
+                    Vector3 crust = Vector3.Lerp(dark, black, 0.4f) * (0.8f + 0.5f * seed);
+                    return Vector3.Clamp(crust * (1 - hot) + new Vector3(Soft(0.05f, 0.5f, hot), Soft(0.25f, 1.0f, hot) * 0.8f, Soft(0.8f, 1.1f, hot) * 0.4f), Vector3.Zero, Vector3.One);
+                }
+            }
+        }
+
+        static float Wave(float x) => MathF.Sin(x * MathF.PI);
+
+        static float Hash(int x, int y, int z)
+        {
+            uint h = (uint)(x * 374761393 + y * 668265263) ^ (uint)(z * 1274126177);
+            h = (h ^ (h >> 13)) * 1274126177;
+            h ^= h >> 16;
+            return (h & 0xffffff) / 16777215f;
+        }
+
+        /// <summary>Smooth noise from 0 to 1.</summary>
+        static float Noise(Vector3 q, int seed)
+        {
+            q += new Vector3(seed * 17.3f, seed * 9.1f, seed * 5.7f);
+            int x = (int)MathF.Floor(q.X), y = (int)MathF.Floor(q.Y), z = (int)MathF.Floor(q.Z);
+            float a = q.X - x, b = q.Y - y, c = q.Z - z;
+            (a, b, c) = (a * a * (3 - 2 * a), b * b * (3 - 2 * b), c * c * (3 - 2 * c));
+            float Row(int j, int k) => Hash(x, y + j, z + k) * (1 - a) + Hash(x + 1, y + j, z + k) * a;
+            return (Row(0, 0) * (1 - b) + Row(1, 0) * b) * (1 - c) + (Row(0, 1) * (1 - b) + Row(1, 1) * b) * c;
+        }
+
+        /// <summary>How far the nearest and second nearest of some scattered points are, and a number that belongs to the nearest.</summary>
+        static (float near, float next, float seed) Spots(Vector3 q)
+        {
+            int x = (int)MathF.Floor(q.X), y = (int)MathF.Floor(q.Y), z = (int)MathF.Floor(q.Z);
+            float near = 9, next = 9, seed = 0;
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+            for (int k = -1; k <= 1; k++)
+            {
+                int a = x + i, b = y + j, c = z + k;
+                float far = Vector3.DistanceSquared(q, new Vector3(a + Hash(a, b, c), b + Hash(a, b, c + 500), c + Hash(a, b, c + 900)));
+                if (far < near) (near, next, seed) = (far, near, Hash(a, b, c + 1300));
+                else if (far < next) next = far;
+            }
+            return (MathF.Sqrt(near), MathF.Sqrt(next), seed);
         }
 
         /// <summary>How much of the number is at a spot. Both directions go from -0.5 to 0.5.</summary>

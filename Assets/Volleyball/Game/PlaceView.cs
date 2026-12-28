@@ -176,6 +176,7 @@ namespace Volleyball.Game
             material.SetFloat("_Shine", paint.Shine);
             material.SetFloat("_Glow", paint.Glow);
             material.SetFloat("_Wind", paint.Wind);
+            material.SetFloat("_Hot", paint.Hot);
             if (paint.Bumps > 0)
             {
                 material.SetTexture("_Bumps", Picture(paint.Picture + "_normal"));
@@ -198,6 +199,8 @@ namespace Volleyball.Game
             {
                 material.EnableKeyword("_FLOW");
                 material.SetFloat("_Flow", paint.Flow);
+                // Lava can't be seen through.
+                if (paint.Hot > 0) return material;
                 material.SetFloat("_From", (float)BlendMode.SrcAlpha);
                 material.SetFloat("_To", (float)(paint.Solid < 1 ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
                 material.SetFloat("_Depth", 0);
@@ -249,6 +252,7 @@ namespace Volleyball.Game
             Kind = plan.Kind;
             Forget();
             SetLight(look, skyPaint);
+            if (look.Embers) Embers.Make(shown);
             Resources.UnloadUnusedAssets();
             Changed?.Invoke();
         }

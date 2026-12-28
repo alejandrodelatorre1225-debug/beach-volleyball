@@ -1,4 +1,4 @@
-"""Paints every picture the three courts use. Takes about three minutes.
+"""Paints every picture the four courts use. Takes about three minutes.
 
     pip install numpy scipy pillow numba
     python paint.py ../../Assets/Volleyball/Resources/Places [picture ...]
@@ -31,7 +31,8 @@ SURFACES = {
 }
 PICTURES = {
     'prints': ground.footprints, 'ripples': ground.ripples, 'foam': ground.foam, 'spray': ground.spray,
-    'sky_beach': sky.beach, 'sky_campus': sky.campus, 'sky_jungle': sky.jungle,
+    'sky_beach': sky.beach, 'sky_campus': sky.campus, 'sky_jungle': sky.jungle, 'sky_volcano': sky.volcano,
+    'lava': ground.lava, 'lava_fall': ground.lava_fall,
     'palm_leaf': plants.palm, 'fern': plants.fern, 'banana': plants.banana, 'monstera': plants.monstera, 'vine': plants.vine,
     'oak_leaves': plants.cluster, 'bush': lambda: plants.cluster(**BUSH), 'hibiscus': lambda: plants.cluster(**BUSH, flowers=11),
     'jungle_leaves': lambda: plants.cluster(seed=46, count=420, long=(90, 170), wide=0.36, tints=((28, 74, 24), (86, 140, 44)), shape=0.7),

@@ -89,7 +89,6 @@ static class Clipping
 
     public static void Report()
     {
-
         foreach (PlayerCard card in Roster.Players) Console.WriteLine($"{card.Id}: hips {ModelTests.Load(card.Id).Hips():0.000} {Say(Worst(ModelTests.Load(card.Id), card.Stats))} {Where}");
         foreach (var p in Mixes())
         {
@@ -97,6 +96,7 @@ static class Clipping
             Console.WriteLine($"{PlayerPaint.Files(p)[0]} build {p.Build} {p.HeightCm} cm: hips {m.Hips():0.000} {Say(Worst(m, p.ToCard().Stats))}");
         }
     }
+
     public static void Check(Action<bool, string> check)
     {
         var all = Roster.Players.Select(c => (ModelTests.Load(c.Id), c.Stats)).Concat(Mixes().Select(p => (Model(p), p.ToCard().Stats))).Select(x => Worst(x.Item1, x.Item2)).ToArray();
@@ -111,7 +111,7 @@ static class Clipping
         foreach (bool woman in new[] { false, true })
             foreach (int build in new[] { -5, 0, 5 })
                 foreach (ShirtStyle shirt in new[] { (ShirtStyle)0, (ShirtStyle)2 })
-                    yield return new CustomPlayer { Woman = woman, Build = build, Shirt = shirt, Shorts = (ShortsStyle)(build == 0 ? 1 : 0), HeightCm = woman ? 180 : 195 };
+                    yield return new CustomPlayer { Id = $"mix-{woman}-{build}-{shirt}", Woman = woman, Build = build, Shirt = shirt, Shorts = (ShortsStyle)(build == 0 ? 1 : 0), HeightCm = woman ? 180 : 195 };
     }
 
     public static PlayerModel Model(CustomPlayer p) =>

@@ -76,6 +76,7 @@ namespace Volleyball.Game
                         {
                             var to = new byte[from.Pixels.Length];
                             if (isBody) PlayerPaint.Body(player, color, numbers, from.Pixels, to, from.Width, from.Height);
+                            else if (PlayerPaint.HasColours(file)) PlayerPaint.Hat(player, from.Pixels, to);
                             else PlayerPaint.Part(player, from.Pixels, to);
                             return to;
                         })
@@ -159,14 +160,33 @@ namespace Volleyball.Game
             Roster.Refresh();
         }
 
-        public static void Save(CustomPlayer player)
+        public static void Save(CustomPlayer player) => Write(FileOf(player), player.Save());
+
+        static string CareerFile => Path.Combine(Folder, "career.txt");
+        public static void SaveCareer(string text) => Write(CareerFile, text);
+
+        /// <summary>The saved career, or nothing if there isn't one.</summary>
+        public static string LoadCareer()
+        {
+            try
+            {
+                return File.Exists(CareerFile) ? File.ReadAllText(CareerFile) : null;
+            }
+            catch (Exception problem) when (problem is IOException || problem is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("The career couldn't be read: " + problem.Message);
+                return null;
+            }
+        }
+
+        static void Write(string path, string text)
         {
             try
             {
                 Directory.CreateDirectory(Folder);
                 // Written beside the old save first, so a crash can't leave half a player.
-                string path = FileOf(player), fresh = path + ".new";
-                File.WriteAllText(fresh, player.Save());
+                string fresh = path + ".new";
+                File.WriteAllText(fresh, text);
                 if (File.Exists(path)) File.Replace(fresh, path, null);
                 else File.Move(fresh, path);
             }

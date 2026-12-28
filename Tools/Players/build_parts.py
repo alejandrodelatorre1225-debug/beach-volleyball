@@ -10,7 +10,8 @@ Nothing here has a final colour. Textures hold amounts, and the game mixes in th
   body, shorts area   red: side stripe, green: hem, blue: brightness
   body, eyes          red: brightness, green: iris, blue: 1, alpha: how red the white is
   body, teeth, lashes red, green and blue: the colour
-  hair, hats, glasses red: brightness, green: accent colour, blue: hair colour
+  hair, caps, glasses red: brightness, green: accent colour, blue: hair colour
+  hats from hats.py   red, green and blue: the colour, alpha: 1 for the accent colour, or up to 0.7 for how glossy it is
 """
 import io, struct, sys
 from pathlib import Path
@@ -21,6 +22,7 @@ from scipy import ndimage
 from scipy.spatial import cKDTree
 
 import build_players as bp
+import hats
 from build_players import BONES, Base, blend, hairline, lay_around, noise, step
 
 PLAIN = {'african': 1 / 3, 'asian': 1 / 3, 'caucasian': 1 / 3}
@@ -324,6 +326,56 @@ def build_part(family, name, look, kinds, folder, triangles, size=512):
     save(family, name, folder, p, uv, w, moves, normal, tris, picture, bumps)
 
 
+def build_hat(family, name, make, folder, size=1024):
+    """A hat with colours of its own. Every part of it gets a square of the picture."""
+    middle, tall = family.middle, 1.9
+    body = bp.welded(family.base, middle.points * tall, 'body', family.masks)
+    skull = body.pick((body.base[body.tris][:, :, 1] > 6).all(1))
+    parts = make(hats.Head(body), 1)
+    pieces = [(f'hat{i}', bp.loose(p, tris, 'Head', family.masks.shape[1])) for i, (p, tris, _) in enumerate(parts)]
+    around = lit([('skin', skull)] + pieces)
+    around = around[0] / tall, around[1]
+    # The biggest part gets the top half. The others share the rest.
+    big = max(range(len(pieces)), key=lambda i: np.ptp(pieces[i][1].p, 0).prod())
+    others = [i for i in range(len(pieces)) if i != big]
+    across = int(np.ceil(np.sqrt(len(others) * 2))) if others else 1
+    down = int(np.ceil(len(others) / across)) if others else 1
+    final = []
+    for i, (kind, x) in enumerate(pieces):
+        x.p = x.p / tall
+        if i == big:
+            box = (0.01, 0.51, 0.99, 0.99)
+        else:
+            k = others.index(i)
+            wide, high = 1 / across, 0.5 / down
+            box = (k % across * wide + 0.008, k // across * high + 0.008, (k % across + 1) * wide - 0.008, (k // across + 1) * high - 0.008)
+        centre = (x.p.min(0) + x.p.max(0)) / 2
+        size3 = np.ptp(x.p, 0)
+        if size3.min() < 0.25 * np.median(size3):
+            # Flat, like a fin. Both sides share the same area.
+            wide = [k for k in range(3) if k != size3.argmin()]
+            q = (x.p[:, wide] - x.p[:, wide].min(0)) / size3[wide]
+            x.uv = np.array(box[:2]) + (0.1 + 0.8 * q) * (np.array(box[2:]) - box[:2])
+            final.append((kind, x))
+            continue
+        tall_part = np.ptp(x.p[:, 1]) > 1.2 * np.ptp(x.p[:, [0, 2]], 0).max()
+        final.append((kind, lay_around(x, centre[[0, 2]], box, polar=False if tall_part else centre[1])))
+
+    def colour(kind, p, b, sky, m):
+        c = np.asarray(parts[int(kind[3:])][2](p * tall), float)
+        accent = c[:, 3] >= 1
+        light = 0.45 + 0.55 * sky
+        return np.stack([c[:, 0] * light, c[:, 1] * light, c[:, 2] * light, np.where(accent, 1, c[:, 3] * 0.7)], 1)
+
+    picture, bumps, normals = paint(final, around, size, size, colour, {})
+    offset, tris = 0, []
+    for _, x in final:
+        tris.append(x.tris + offset)
+        offset += len(x.p)
+    get = lambda k: np.concatenate([getattr(x, k) for _, x in final])
+    save(family, name, folder, get('p'), get('uv'), get('w'), get('moves'), np.concatenate(normals), np.concatenate(tris), picture, bumps)
+
+
 def everything(family, folder, wanted):
     sex = family.sex
     want = lambda name: not wanted or any(name.startswith(x) for x in wanted)
@@ -344,6 +396,9 @@ def everything(family, folder, wanted):
     for way in ('front', 'back'):
         if want(f'{sex}-cap-{way}'):
             build_part(family, f'{sex}-cap-{way}', dict(sex=sex, hair='buzz', cap=way, cap_gap=0.014), ('cap',), folder, 0, 256)
+    for name, make in hats.HATS.items():
+        if want(f'{sex}-hat-{name}'):
+            build_hat(family, f'{sex}-hat-{name}', make, folder)
     if want(f'{sex}-glasses'):
         build_part(family, f'{sex}-glasses', dict(sex=sex, glasses=True), (), folder, 0, 32)
 

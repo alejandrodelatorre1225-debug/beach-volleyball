@@ -83,6 +83,14 @@ namespace Volleyball.Game
             label.raycastTarget = false;
         }
 
+        public void Picture(string name, float x, float y, float width, float height, Tint tint)
+        {
+            var image = Place<RawImage>("Picture", x, y, width, height);
+            image.texture = Resources.Load<Texture2D>("Menu/" + name);
+            image.color = ToColor(tint);
+            image.raycastTarget = false;
+        }
+
         public float Measure(string text, int size, bool bold)
         {
             var settings = new TextGenerationSettings

@@ -24,6 +24,8 @@ namespace Volleyball.Places
         public float Flow;
         /// <summary>How solid falling water and beams of light look.</summary>
         public float Solid = 1;
+        /// <summary>How brightly it shines by itself, for lava and fire.</summary>
+        public float Hot;
     }
 
     /// <summary>One shape in the scene, already standing where it belongs.</summary>
@@ -64,6 +66,8 @@ namespace Volleyball.Places
         /// <summary>How hard the wind blows. 1 is a sea breeze.</summary>
         public float Wind = 1;
         public float FogFrom = 60, FogTo = 420;
+        /// <summary>Glowing sparks that rise around the court.</summary>
+        public bool Embers;
         /// <summary>Sand in the air.</summary>
         public Vector3 Dust = new Vector3(0.93f, 0.85f, 0.68f);
         public float Exposure = 0.3f, Contrast = 8, Saturation = 16;
@@ -75,6 +79,7 @@ namespace Volleyball.Places
             {
                 case Place.Campus: return Campus.Build();
                 case Place.Jungle: return Jungle.Build();
+                case Place.Volcano: return Volcano.Build();
                 default: return Fiji.Build();
             }
         }

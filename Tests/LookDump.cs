@@ -27,6 +27,7 @@ static class LookDump
                 byte[] from = File.ReadAllBytes(picture), to = new byte[from.Length];
                 clock.Restart();
                 if (k == 0) PlayerPaint.Body(p, new Vector3(0.12f, 0.45f, 0.95f), digits, from, to, size[0], size[1]);
+                else if (PlayerPaint.HasColours(file)) PlayerPaint.Hat(p, from, to);
                 else PlayerPaint.Part(p, from, to);
                 if (n == 0) Console.WriteLine($"{file}: shaped in {shaped} ms, painted in {clock.ElapsedMilliseconds} ms");
                 File.WriteAllBytes($"{folder}/look{n}-{k}.{size[0]}x{size[1]}", to);

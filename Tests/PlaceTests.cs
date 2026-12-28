@@ -24,6 +24,7 @@ static class PlaceTests
                 foreach (Vector3 p in m.Points)
                 {
                     real &= !float.IsNaN(p.X + p.Y + p.Z);
+                    if (p.Y < -1) continue;     // deep under the sand, where nobody sees it or steps on it
                     if (Math.Abs(p.X) < 8 && Math.Abs(p.Z) < 12 && p.Y < 8) { if (Math.Abs(p.Y) >= 0.05f) (flat, messy) = (false, $", but {piece.Name} is at {p}"); }
                     // The camera at the side stands up to 19.5 m to the right, and the one behind up to 17.8 m back, 8.4 m up.
                     bool side = p.X > 4.5f && p.X < 21 && Math.Abs(p.Z) < 4 + (19.5f - p.X) * 0.72f && p.Y > 0.6f && p.Y < 7.5f;
