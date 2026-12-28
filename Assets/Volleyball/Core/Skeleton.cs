@@ -37,6 +37,7 @@ namespace Volleyball.Core
         readonly Vector3[] rest;
         readonly float scale;
         readonly float ankle;
+        readonly float armLength;       // shoulder to knuckles, for a 1.92 m player
 
         // Where the body is now and how fast it's moving. It chases the pose without ever starting or stopping suddenly.
         Shape body = new Shape
@@ -78,6 +79,8 @@ namespace Volleyball.Core
             scale = height / PoseHeight;
             this.rest = rest ?? PlainBody(scale);
             ankle = Rest(Bone.FootL).Y;
+            armLength = (Vector3.Distance(Rest(Bone.UpperArmR), Rest(Bone.ForearmR)) + Vector3.Distance(Rest(Bone.ForearmR), Rest(Bone.HandR))
+                + Vector3.Distance(Rest(Bone.HandR), Rest(Bone.FingersR))) / scale;
         }
 
         static Vector3[] PlainBody(float scale)
@@ -120,6 +123,7 @@ namespace Volleyball.Core
                 || p.Pose == Pose.ServeReady || p.Pose == Pose.ServeLoad || p.Pose == Pose.Serve;
             if (faceNet || want.Length() < 0.5f) want = new Vector2(0, net);
             if (p.Pose == Pose.Dive && p.Velocity.Length() > 0.5f) want = p.Velocity;
+            if (IsReceiving(p)) want = p.Receive.Facing;
             float wantYaw = MathF.Atan2(want.X, want.Y);
             if (!faced || p.Pose == Pose.ServeReady) yaw = MathF.Atan2(0, net);
             faced = true;
@@ -287,11 +291,6 @@ namespace Volleyball.Core
 
             switch (p.Pose)
             {
-                case Pose.PassArmed:
-                case Pose.SetArmed:
-                    Receive(p.Pose == Pose.SetArmed, !p.IsWaitingToPass);
-                    speed = 20;
-                    break;
                 case Pose.Block:
                     speed = 15;
                     wantPelvis = new Vector3(0, 0.98f, -0.03f);
@@ -308,36 +307,6 @@ namespace Volleyball.Core
                     right = new Vector3(0.06f, 0.16f, 1.42f);
                     Both(new Hold(new Vector3(1, 0.3f, 0), new Vector3(-0.6f, -0.6f, 0), 0, 0.4f));
                     break;
-            }
-
-            // Passing and setting. The hands give a little with the ball, then follow it out.
-            void Receive(bool set, bool after)
-            {
-                if (set)
-                {
-                    wantPelvis = new Vector3(0, after ? 0.98f : 0.88f, 0);
-                    wantNeck = new Vector3(0, after ? 1.57f : 1.47f, after ? 0.04f : -0.01f);
-                    float high = after ? 2.24f : 1.93f, far = after ? 0.3f : 0.17f;
-                    left = new Vector3(-0.12f, high, far);
-                    right = new Vector3(0.12f, high, far);
-                    Both(new Hold(new Vector3(0.8f, -0.45f, 0.5f), new Vector3(-0.35f, 0.4f, 0.8f), after ? 0 : -0.65f, after ? 0.15f : 0.35f));
-                    stance = 0.2f;
-                }
-                else
-                {
-                    wantPelvis = new Vector3(0, after ? 0.84f : 0.74f, after ? -0.08f : -0.14f);
-                    wantNeck = new Vector3(0, after ? 1.35f : 1.24f, after ? 0.16f : 0.17f);
-                    left = right = after ? new Vector3(0, 1.04f, 0.7f) : new Vector3(0, 0.82f, 0.69f);
-                    Both(new Hold(new Vector3(0.25f, -1, 0), new Vector3(-0.75f, 0.65f, 0.1f), -0.35f, 0.9f));
-                    stance = 0.3f;
-                }
-                // Lean the arms toward a ball that comes in off to one side.
-                Vector3 off = new Vector3(near.X, 0, near.Z - (set ? 0.17f : 0.62f));
-                if (off.Length() > 0.3f) off *= 0.3f / off.Length();
-                off *= Math.Clamp(1.6f - Vector3.Distance(near, left), 0, 1);
-                left += off;
-                right += off;
-                wantNeck += off * 0.4f;
             }
 
             // Feet
@@ -392,13 +361,6 @@ namespace Volleyball.Core
             };
             Shape shape = Now(), shapeSpeed = default;
             float footSpeed = 42;
-            if (p.Pose == Pose.Ready && mood == Mood.Playing && p.Expecting > 0)
-            {
-                // Get the hands up before the ball arrives.
-                Receive(p.ExpectingSet, false);
-                shape = Shape.Mix(shape, Now(), Smooth(p.Expecting));
-            }
-
             speed *= 1.7f;      // a smooth start costs a little time, so chase harder to arrive at the same moment
             landed += dt;
             if (landed < 0.3f) speed = Math.Min(speed, 11);
@@ -440,6 +402,7 @@ namespace Volleyball.Core
                 speed = grip;
             }
             else grip = 14;
+            if (motion == null) TakeBall(p, near, running, behind, dt, ref shape, ref shapeSpeed, ref speed);
 
             // Falling onto the sand carries the hips down until the legs catch them.
             if (flying && !p.Airborne)
@@ -466,6 +429,7 @@ namespace Volleyball.Core
                 body.Left = near - new Vector3(0, 0.12f, 0);
                 if (dt > 0) bodySpeed.Left = p.Pose == Pose.ServeReady ? Vector3.Zero : (body.Left - handBefore) / dt;
             }
+            if (motion == null) TouchBall(near, handBefore, dt);
             hop += (wantHop - hop) * Blend(22, dt);
 
             // Eyes on the ball.
@@ -479,6 +443,134 @@ namespace Volleyball.Core
             look += (wantLook - look) * Blend(9, dt);
 
             Solve(p, dt);
+        }
+
+        static bool IsReceiving(Player p) =>
+            p.Receive.Active && !p.Airborne && (p.Pose == Pose.Ready || p.Pose == Pose.PassArmed || p.Pose == Pose.SetArmed);
+
+        // The pass or set being made. These stay as they were for a moment after it's over, to fade it out.
+        float taking, takingSpeed;      // how much of the body it has, from 0 to 1
+        float takeClock, takeHold, warned;       // warned: how long the player has seen this ball coming
+        bool overhead;
+        Vector3 takeSpot, sent;         // where the ball is touched and which way it goes, as the player sees them
+        float power;                    // 0 for a floating ball, up to 1 for a hard-driven one
+
+        /// <summary>Mixes in a bump or a set, moved to where the ball is coming down.</summary>
+        void TakeBall(Player p, Vector3 near, float running, float behind, float dt, ref Shape shape, ref Shape shapeSpeed, ref float speed)
+        {
+            Receive receive = p.Receive;
+            bool on = IsReceiving(p);
+            Vector2 facing = Facing;
+            Vector3 Local(Vector3 v) => new Vector3(v.X * facing.Y - v.Z * facing.X, v.Y, v.Z * facing.Y + v.X * facing.X);
+            warned = on ? warned + dt : 0;
+            if (on)
+            {
+                takeClock = receive.Clock - behind;
+                takeHold = receive.HoldSeconds;
+                overhead = receive.Overhead;
+                power = Math.Clamp((receive.Incoming - 10) / 10, 0, 1);
+                if (takeClock <= 0) takeSpot = Local(receive.Spot - place) / scale;
+                sent = takeHold > 0 ? Vector3.Normalize(Local(receive.Sent)) : Vector3.UnitY;
+            }
+            else takeClock += dt;
+            float amount = !on ? 0 : takeClock < 0 ? Smooth((takeClock + 0.7f) / 0.3f) : Smooth((0.74f - takeClock) / 0.3f);
+            // Someone who has to go straight away finishes the move while running.
+            if (takeClock > 0.15f) amount *= 1 - 0.8f * running * Smooth((takeClock - 0.15f) / 0.2f);
+            // With little warning, like after a block touch, everything happens faster.
+            Chase(ref taking, ref takingSpeed, amount, on && takeClock > -0.25f && takeClock < 0 ? 45 : 26, dt);
+            if (taking < 0.002f) return;
+
+            Motion motion = overhead ? Receives.Set : Receives.Bump;
+            const float moment = 0.004f, early = 0.012f;
+            Shape take = Placed(takeClock + early), takeSpeed = (Placed(takeClock + early + moment) - take) * (1 / moment);
+
+            Shape Placed(float time)
+            {
+                Shape s = motion.At(time);
+                // There's no time to lift a hard-driven ball. The arms stay down and give with it.
+                if (!overhead && time > 0) s = Shape.Mix(s, motion.At(0), 0.65f * power * Smooth((0.5f - time) / 0.2f));
+
+                float close = time < 0 ? Smooth((time + 0.45f) / 0.35f) : Smooth(1 - (time - takeHold) / 0.4f);
+                Vector3 off = takeSpot - (overhead ? Receives.SetSpot : Receives.BumpSpot);
+                off = new Vector3(Math.Clamp(off.X, -0.55f, 0.55f), Math.Clamp(off.Y, -0.5f, 0.25f), Math.Clamp(off.Z, -0.35f, 0.35f)) * close;
+                float low = Math.Min(off.Y, 0);
+                if (overhead)
+                {
+                    // Get underneath it.
+                    s.Pelvis += new Vector3(off.X * 0.45f, low * 0.5f, off.Z * 0.45f);
+                    s.Neck += new Vector3(off.X * 0.75f, low * 0.75f, off.Z * 0.75f);
+                }
+                else
+                {
+                    // Reach to the side with the shoulders turned and a wide foot, and sink for a low one.
+                    s.Pelvis += new Vector3(off.X * 0.4f, low * 0.4f, off.Z * 0.75f);
+                    s.Neck += new Vector3(off.X * 0.6f, low * 0.55f, off.Z * 0.95f);
+                    s.Twist += off.X * 0.5f;
+                    if (off.X > 0) s.FootR.X += off.X * 0.55f;
+                    else s.FootL.X += off.X * 0.55f;
+                }
+                s.Left += off;
+                s.Right += off;
+                float meet = time < 0 ? Smooth((time + 0.1f) / 0.1f) : Smooth(1 - (time - takeHold) / 0.12f);
+                (Vector3 left, Vector3 right) = HandsFor(takeSpot, s.Neck);
+                s.Left = Vector3.Lerp(s.Left, left, meet);
+                s.Right = Vector3.Lerp(s.Right, right, meet);
+
+                // Follow the ball out toward the target. A back set arches the back instead.
+                float follow = time < 0 ? 0 : Smooth(time / 0.2f) * Smooth((0.65f - time) / 0.3f) * (overhead ? 1 : 1 - 0.7f * power);
+                var outward = new Vector3(sent.X, 0, sent.Z) * follow;
+                s.Left += outward * (overhead ? 0.3f : 0.12f);
+                s.Right += outward * (overhead ? 0.3f : 0.12f);
+                s.Neck += outward * 0.12f;
+                s.Pelvis += outward * 0.05f;
+                return s;
+            }
+
+            // The legs keep running until the player gets there.
+            float planted = 1 - running;
+            Shape legs = shape;
+            shape = Shape.Mix(shape, take, taking);
+            shapeSpeed = takeSpeed * taking;
+            shape.FootL = Vector3.Lerp(legs.FootL, shape.FootL, planted);
+            shape.FootR = Vector3.Lerp(legs.FootR, shape.FootR, planted);
+            shape.ToeL = legs.ToeL + (shape.ToeL - legs.ToeL) * planted;
+            shape.ToeR = legs.ToeR + (shape.ToeR - legs.ToeR) * planted;
+            shapeSpeed.FootL *= planted;
+            shapeSpeed.FootR *= planted;
+            speed += (42 - speed) * taking * Smooth((takeClock + 0.6f) / 0.4f);
+        }
+
+        /// <summary>From the middle of the joined hands to the right one, which is a little lower.</summary>
+        static readonly Vector3 Together = new Vector3(0.016f, -0.014f, 0.006f);
+
+        /// <summary>Where the hands go to hold a ball for a set, or to have it land on the forearms for a bump.</summary>
+        (Vector3 left, Vector3 right) HandsFor(Vector3 ball, Vector3 neck)
+        {
+            if (overhead) return (ball + new Vector3(-0.115f, -0.04f, -0.05f), ball + new Vector3(0.115f, -0.04f, -0.05f));
+            // A straight line from the shoulders that passes just under the ball.
+            Vector3 shoulders = neck - new Vector3(0, 0.05f, 0), to = Vector3.Normalize(ball - shoulders);
+            Vector3 above = Vector3.Normalize(Vector3.UnitY - to * to.Y);
+            Vector3 hands = shoulders + Vector3.Normalize(ball - above * 0.125f - shoulders) * (armLength - 0.02f);
+            return (hands - Together, hands + Together);
+        }
+
+        /// <summary>While the ball is on the arms or in the hands, they go exactly where it goes.</summary>
+        void TouchBall(Vector3 near, Vector3 leftBefore, float dt)
+        {
+            const float ahead = 0.11f;
+            if (taking < 0.3f || takeClock < -ahead || takeClock > takeHold) return;
+            (Vector3 left, Vector3 right) = HandsFor(takeClock < 0 ? takeSpot : near, body.Neck);
+            float hold = Smooth(1 + takeClock / ahead) * Smooth((taking - 0.3f) / 0.4f) * Smooth(warned / 0.2f);
+            // A ball out of reach isn't chased.
+            hold *= Smooth((0.6f - Vector3.Distance(right, body.Right)) / 0.25f);
+            body.Left = Vector3.Lerp(body.Left, left, hold);
+            body.Right = Vector3.Lerp(body.Right, right, hold);
+            if (dt <= 0 || takeClock <= 0) return;
+            // The hands leave with some of the ball's speed.
+            Vector3 speed = (body.Left - leftBefore) / dt;
+            if (speed.Length() > 4) speed *= 4 / speed.Length();
+            bodySpeed.Left = Vector3.Lerp(bodySpeed.Left, speed, hold);
+            bodySpeed.Right = Vector3.Lerp(bodySpeed.Right, speed, hold);
         }
 
         void Solve(Player p, float dt)
@@ -498,6 +590,7 @@ namespace Volleyball.Core
 
             Arm(Bone.ClavicleL, Bone.ShoulderL, body.Left * scale, body.HoldL, ref rollL, -1, chest, dt);
             Arm(Bone.ClavicleR, Bone.ShoulderR, body.Right * scale, body.HoldR, ref rollR, 1, chest, dt);
+            Clasp(chest);
             Leg(Bone.ThighL, body.FootL * scale, body.ToeL, -1);
             Leg(Bone.ThighR, body.FootR * scale, body.ToeR, 1);
 
@@ -523,6 +616,28 @@ namespace Volleyball.Core
         /// <summary>Puts a bone where its parent carries it.</summary>
         void Attach(Bone bone, Bone parent, Quaternion rotation) =>
             Put(bone, this[parent] + Vector3.Transform(Rest(bone) - Rest(parent), Rotations[(int)parent]), rotation);
+
+        /// <summary>
+        /// Bent wrists and arms that stop just short leave a gap between hands that should be joined,
+        /// so see where they ended up and aim both at the point in between.
+        /// </summary>
+        void Clasp(Quaternion chest)
+        {
+            float join = Smooth((0.2f - Vector3.Distance(body.Left, body.Right)) / 0.14f);
+            if (join <= 0) return;
+            Vector3 left = body.Left * scale, right = body.Right * scale;
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Vector3 l = this[Bone.FingersL], r = this[Bone.FingersR], middle = (l + r) / 2;
+                left += (middle - Joint * scale - l) * join;
+                right += (middle + Joint * scale - r) * join;
+                Arm(Bone.ClavicleL, Bone.ShoulderL, left, body.HoldL, ref rollL, -1, chest, 0);
+                Arm(Bone.ClavicleR, Bone.ShoulderR, right, body.HoldR, ref rollR, 1, chest, 0);
+            }
+        }
+
+        /// <summary>From the middle of the joined hands to the knuckles of the right one.</summary>
+        static readonly Vector3 Joint = new Vector3(0.027f, -0.012f, 0.004f);
 
         void Arm(Bone clavicle, Bone extra, Vector3 hand, Hold hold, ref float roll, int side, Quaternion chest, float dt)
         {

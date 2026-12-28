@@ -33,7 +33,10 @@ namespace Volleyball.Core
         const float ServeTop = 0.76f;           // when the toss is at its highest
         const float PoseHeight = 1.92f;
         const float PassHeight = 0.9f;
-        const float SetHeight = 2.1f;
+        const float SetTarget = 2.1f;           // how high a pass comes down for the setter
+        const float SetHoldSeconds = 0.11f;     // how long the fingers cushion the ball
+        const float PassHoldSeconds = 0.035f;
+        const float FollowThroughSeconds = 0.75f;
         const float ArmReach = 0.95f;
         const float DiveArmReach = 0.85f;
         const float DiveSeconds = 0.4f;
@@ -80,6 +83,8 @@ namespace Volleyball.Core
         Grade serveGrade;
         float serveError;
         Vector2 serveAim;
+        float held, holdFor;            // the moment the ball rests on someone's arms or hands
+        Vector3 holdSpot, holdIn;
 
         /// <param name="stats">Four players: two for team 0, then two for team 1.</param>
         /// <param name="pointsToWin">Points a team needs, with a lead of two. 0 plays forever.</param>
@@ -109,7 +114,10 @@ namespace Volleyball.Core
             return Court.TeamAt(z) == team;
         }
 
-        public float PassContactHeight(Player p) => Touches[p.Team] == 1 ? SetHeight : PassHeight;
+        public float PassContactHeight(Player p) => Touches[p.Team] == 1 ? SetHeight(p) : PassHeight;
+
+        /// <summary>A setter takes the ball just in front of the forehead.</summary>
+        static float SetHeight(Player p) => p.Stats.HeightMeters * 1.04f;
 
         /// <summary>Seconds until the best moment to press pass. Negative once it has gone by.</summary>
         public float TimeToPass(Player p)
@@ -181,28 +189,76 @@ namespace Volleyball.Core
             foreach (Player p in Players)
             {
                 p.WasAttackHeld = inputs[p.Id].AttackHeld;
-                Expect(p);
+                Expect(p, inputs[p.Id], dt);
             }
         }
 
-        /// <summary>Works out if this player is about to pass or set, so they can get their hands ready.</summary>
-        void Expect(Player p)
+        /// <summary>Works out if this player is about to pass or set, so they can turn, get low and have their arms ready in time.</summary>
+        void Expect(Player p, PlayerInput input, float dt)
         {
-            const float ahead = 0.5f;
-            p.Expecting = 0;
-            if (!CanTouch(p) || p.Pose != Pose.Ready || p.Airborne || Touches[p.Team] == 2 || !BallComingTo(p.Team)) return;
+            Receive receive = p.Receive;
+            if (receive.Done)
+            {
+                receive.Clock += dt;
+                if (receive.Clock > FollowThroughSeconds) receive.Clear();
+                return;
+            }
+            const float ahead = 0.75f;
+            bool before = receive.Active;
             float t = TimeToPass(p);
-            if (float.IsNaN(t) || t < -0.15f || t > ahead) return;
+            bool mine = p.PassArmed || p.Pose == Pose.Ready && Touches[p.Team] < 2;
+            if (!mine || p.Airborne || !CanTouch(p) || !BallComingTo(p.Team) || float.IsNaN(t) || t > ahead || t < -0.15f && !p.PassArmed)
+            {
+                receive.Clear();
+                return;
+            }
             Vector3 spot = Ball.At(Math.Max(t, 0));
             float DistanceOf(Player who)
             {
-                float x = spot.X - who.Position.X - who.Velocity.X * t, z = spot.Z - who.Position.Z - who.Velocity.Y * t;
+                float x = spot.X - who.Position.X - who.Velocity.X * t * 0.6f, z = spot.Z - who.Position.Z - who.Velocity.Y * t * 0.6f;
                 return MathF.Sqrt(x * x + z * z);
             }
-            float mine = DistanceOf(p);
-            if (mine > 1.2f || CanTouch(Teammate(p)) && DistanceOf(Teammate(p)) < mine) return;
-            p.Expecting = Math.Min(1, 1.25f * (1 - t / ahead));
-            p.ExpectingSet = Touches[p.Team] == 1;
+            // Whoever is closer takes it. Once someone has started, they only stop if it's clearly not theirs.
+            float mineBy = DistanceOf(p), slack = before ? 0.4f : 0;
+            if (!p.PassArmed && (mineBy > 1.3f + slack || CanTouch(Teammate(p)) && DistanceOf(Teammate(p)) + slack < mineBy))
+            {
+                receive.Clear();
+                return;
+            }
+            receive.Clock = Math.Min(-t, -0.012f);
+            receive.Spot = spot;
+            receive.Incoming = Ball.Velocity.Length();
+            receive.HoldSeconds = 0;
+            // A pass that's too low to set is bumped.
+            float down = Touches[p.Team] == 1 ? Ball.TimeToFallTo(SetHeight(p)) : float.NaN;
+            receive.Overhead = !float.IsNaN(down) && down > -0.12f;
+            // The feet are set by the last moment. A set that goes the other way is then played over the head, backwards.
+            if (!before || t > 0.2f) receive.Facing = FacingFor(p, spot, receive.Overhead, input);
+        }
+
+        /// <summary>Setters square up to the hitter. Passers face the ball, opened up toward the setter.</summary>
+        Vector2 FacingFor(Player p, Vector3 spot, bool overhead, PlayerInput input)
+        {
+            float side = Court.Side(p.Team);
+            var net = new Vector2(0, -side);
+            Vector2 Toward(float x, float z)
+            {
+                var to = new Vector2(x - spot.X, z - spot.Z);
+                return to.Length() < 0.9f ? net : Vector2.Normalize(to);
+            }
+            Vector2 facing;
+            if (overhead)
+            {
+                float x = Math.Abs(input.Aim.X) > 0.3f ? input.Aim.X * 3 : Math.Clamp(Teammate(p).Position.X, -3f, 3f);
+                facing = Toward(x, side) + net * 0.45f;
+            }
+            else
+            {
+                var from = new Vector2(-Ball.Velocity.X, -Ball.Velocity.Z);
+                from = from.Length() < 1 ? net : Vector2.Normalize(from);
+                facing = from + Toward(Math.Clamp(spot.X * 0.35f, -1.5f, 1.5f), side * 2.2f) * 0.7f;
+            }
+            return facing.Length() < 0.3f ? net : Vector2.Normalize(facing);
         }
 
         // ---------------------------------------------------------------- serving
@@ -216,6 +272,7 @@ namespace Volleyball.Core
             ServeMeter = 0;
             RallyTouches = 0;
             crossedOutside = false;
+            holdFor = 0;
             Touches[0] = Touches[1] = 0;
             LastToucher = null;
             Server = TeamPlayer(team, nextServer[team]);
@@ -224,6 +281,7 @@ namespace Volleyball.Core
             {
                 float side = Court.Side(p.Team);
                 p.ClearActions();
+                p.Receive.Clear();
                 p.Pose = Pose.Ready;
                 p.Recovery = 0;
                 p.Velocity = Vector2.Zero;
@@ -552,17 +610,34 @@ namespace Volleyball.Core
             {
                 touch = Touch.Pass;
                 name = "Pass";
-                target = new Vector3(Math.Clamp(p.Position.X * 0.35f, -1.5f, 1.5f), SetHeight, side * 2.2f);
+                target = new Vector3(Math.Clamp(p.Position.X * 0.35f, -1.5f, 1.5f), SetTarget, side * 2.2f);
                 apex = grade == Grade.Bad ? 3.6f : 4.8f;
             }
 
+            Vector3 before = Ball.Velocity;
             Ball.Position.Y = Math.Max(Ball.Position.Y, 0.3f);
             Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(target, scatter), apex);
             p.PassArmed = false;
+            if (!dive)
+            {
+                Receive receive = p.Receive;
+                receive.Overhead = setting && Ball.Position.Y > SetHeight(p) - 0.45f;
+                receive.Done = true;
+                receive.Clock = 0;
+                receive.Spot = Ball.Position;
+                receive.Incoming = before.Length();
+                receive.Sent = Ball.Velocity;
+                receive.HoldSeconds = receive.Overhead ? SetHoldSeconds : PassHoldSeconds;
+                holdFor = receive.HoldSeconds;
+                held = 0;
+                holdSpot = Ball.Position;
+                holdIn = before;
+            }
             RecordTouch(p, touch, dive ? "Dive" : name, grade, error);
             if (dive) return;       // already sliding
             p.PoseTimer = 0;
-            p.Recovery = 0.15f;
+            // Setters hold their finish a little before they go on.
+            p.Recovery = p.Receive.Overhead ? 0.3f : 0.2f;
         }
 
         void StepAttack(Player p, PlayerInput input)
@@ -645,11 +720,36 @@ namespace Volleyball.Core
 
         void MoveBall(float dt)
         {
+            if (holdFor > 0)
+            {
+                RestBall(dt);
+                return;
+            }
             Vector3 before = Ball.Position;
             Ball.Step(dt);
             if (before.Z < 0 != Ball.Position.Z < 0) CrossNet(before);
             if (Phase == Phase.Rally && Ball.Position.Y <= Ball.Radius) Land();
         }
+
+        /// <summary>
+        /// The ball sinks into the hands and comes back out on its new path. Its velocity is already the one it leaves with,
+        /// so everyone can start moving for the next touch.
+        /// </summary>
+        void RestBall(float dt)
+        {
+            held += dt;
+            if (held >= holdFor)
+            {
+                holdFor = 0;
+                Ball.Position = holdSpot;
+                return;
+            }
+            float t = held / holdFor;
+            const float give = 5f;
+            Ball.Position = holdSpot + holdFor * (LimitLength(holdIn, give) * (t * (1 - t) * (1 - t)) + LimitLength(Ball.Velocity, give) * (t * t * (t - 1)));
+        }
+
+        static Vector3 LimitLength(Vector3 v, float max) => v.Length() > max ? v * (max / v.Length()) : v;
 
         void CrossNet(Vector3 before)
         {
@@ -767,6 +867,7 @@ namespace Volleyball.Core
             Phase = Phase.Rally;
             Ball.Position = ball;
             Ball.Velocity = velocity;
+            holdFor = 0;
             Touches[team] = touches;
             Touches[1 - team] = 0;
             LastToucher = lastToucher;
@@ -774,7 +875,11 @@ namespace Volleyball.Core
             LastTouchTeam = lastToucher.Team;
             LastTouchTime = Time;
             TouchCount++;
-            foreach (Player p in Players) p.ClearActions();
+            foreach (Player p in Players)
+            {
+                p.ClearActions();
+                p.Receive.Clear();
+            }
         }
 
         /// <summary>A mistimed hit loses height at the net, so it can catch the tape.</summary>

@@ -88,8 +88,8 @@ static class Program
     {
         var s = Enumerable.Range(0, 4).Select(_ => Rated(70)).ToArray();
         strong(s[0]); strong(s[1]); weak(s[2]); weak(s[3]);
-        var r = Play(s, new[] { .6f, .6f }, 4000, 7);
-        return r.Points[0] / 4000.0;
+        // Many matches instead of one endless one: chance evens out, and the match clock stays exact.
+        return Enumerable.Range(1, 20).AsParallel().Average(seed => Play(s, new[] { .6f, .6f }, 1000, seed * 31).Points[0] / 1000.0);
     }
 
     // Presses buttons the way a person would, with the stick left alone, against the computer.
@@ -177,7 +177,7 @@ static class Program
         if (args.Length > 4 && args[0] == "looks") { LookDump.Save(args[1], args[2], args[3], args[4]); return 0; }
         if (args.Length > 1 && args[0] == "film") { Poses.Film(args[1], 30, args.Length > 2 ? CameraAngle.Side : CameraAngle.Behind); return 0; }
         if (args.Length > 2 && args[0] == "sheet") { Poses.Sheet(args[1], args[2]); return 0; }
-        if (args.Length > 6 && args[0] == "strip") { Poses.Strip(args[1], args[2], Enum.Parse<Touch>(args[3]), int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6])); return 0; }
+        if (args.Length > 6 && args[0] == "strip") { Poses.Strip(args[1], args[2], Enum.Parse<Touch>(args[3]), int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), args.Length > 7 ? int.Parse(args[7]) : 0); return 0; }
         if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
         ScreenTests.Run(Check);
         MenuTests.Run(Check);

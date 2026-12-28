@@ -231,7 +231,7 @@ namespace Volleyball.Core
             float side = Court.Side(p.Team);
             float t;
             // Behind the ball, so it comes down in front: far enough for the forearms, or over the forehead for a set.
-            float back = match.Touches[p.Team] == 0 ? 0.42f : 0.2f;
+            float back = match.Touches[p.Team] == 0 ? 0.65f : 0.2f;
             if (match.Touches[p.Team] == 2)
             {
                 // Wait a short run-up behind the hit until it's time to go.
@@ -244,6 +244,8 @@ namespace Volleyball.Core
                 t = match.TimeToPass(p);
             }
             Vector3 at = match.Ball.At(float.IsNaN(t) ? 0 : Math.Max(0, t));
+            // A passer or setter stands behind the ball the way they're turned.
+            if (match.Touches[p.Team] < 2 && p.Receive.Active) return new Vector2(at.X, at.Z) - p.Receive.Facing * back;
             return new Vector2(at.X, at.Z + side * back);
         }
 

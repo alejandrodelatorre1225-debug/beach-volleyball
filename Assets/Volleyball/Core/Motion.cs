@@ -144,4 +144,62 @@ namespace Volleyball.Core
             (0.16f, Body(V(0, 0.94f, 0.12f), V(0, 1.46f, 0.27f), -0.5f, V(-0.33f, 1.12f, 0.06f), Tuck, V(-0.07f, 1.34f, 0.6f), Through, Front, V(0.18f, 0.11f, 0.1f), 0, 0.4f)),
             (0.32f, Body(V(0, 0.9f, 0.06f), V(0, 1.43f, 0.22f), -0.3f, V(-0.32f, 1.08f, 0.12f), Tuck, V(-0.1f, 1.0f, 0.42f), Through, V(-0.18f, 0, 0.12f), V(0.19f, 0, 0.22f), 0, 0)));
     }
+
+    /// <summary>
+    /// Bumping and setting. The clock is in seconds, and 0 is the moment the ball arrives. They're drawn for a ball that comes
+    /// to the usual place, and the skeleton shifts them to where the ball really is.
+    /// </summary>
+    static class Receives
+    {
+        // Arms apart and relaxed, then joined with the soft side of the forearms up and the thumbs pointing down.
+        static readonly Hold Easy = new Hold(new Vector3(0.38f, -0.9f, -0.5f), new Vector3(-0.8f, 0.45f, 0), -0.1f, 0.4f);
+        static readonly Hold Open = new Hold(new Vector3(0.35f, -1, -0.2f), new Vector3(-0.7f, 0.7f, 0.1f), -0.1f, 0.35f);
+        // The left hand makes a loose fist and the right one wraps around it from below.
+        static readonly Hold Joined = new Hold(new Vector3(0.3f, -1, 0), new Vector3(-0.75f, 0.7f, 0), -0.3f, 1.25f);
+        static readonly Hold Wrapped = new Hold(new Vector3(0.3f, -1, 0), new Vector3(-0.65f, 0.8f, 0), -0.3f, 0.95f);
+        // Hands shaped like the ball before it gets there, bent back as it sinks in, then opened out by the push.
+        static readonly Hold Rise = new Hold(new Vector3(0.7f, -0.75f, 0.2f), new Vector3(-0.7f, 0.2f, 0.4f), -0.2f, 0.4f);
+        static readonly Hold Basket = new Hold(new Vector3(0.85f, -0.6f, 0.35f), new Vector3(-0.6f, 0.45f, 0.6f), -0.55f, 0.42f);
+        static readonly Hold Deep = new Hold(new Vector3(0.9f, -0.6f, 0.35f), new Vector3(-0.6f, 0.45f, 0.6f), -0.75f, 0.45f);
+        static readonly Hold Push = new Hold(new Vector3(0.8f, -0.4f, 0.3f), new Vector3(-0.35f, 0.25f, 0.9f), 0.1f, 0.2f);
+        static readonly Hold Finish = new Hold(new Vector3(0.8f, -0.3f, 0.25f), new Vector3(-0.1f, -0.15f, 1), 0.4f, 0.16f);
+
+        /// <summary>Where the ball is when each one is touched, and how long the arms stay out afterwards.</summary>
+        public static readonly Vector3 BumpSpot = new Vector3(0, 0.9f, 0.64f), SetSpot = new Vector3(0, 2.0f, 0.2f);
+
+        static Vector3 V(float x, float y, float z) => new Vector3(x, y, z);
+
+        static Shape Body(Vector3 pelvis, Vector3 neck, float apart, float high, float far, Hold hold, float wide, float step, float toes, Hold? other = null) => new Shape
+        {
+            Pelvis = pelvis, Neck = neck, Left = V(-apart, high, far), Right = V(apart, high, far), HoldL = hold, HoldR = other ?? hold,
+            FootL = V(-wide, 0, -step), FootR = V(wide, 0, step), ToeL = toes, ToeR = toes * 0.4f
+        };
+
+        static readonly Shape Ready = Body(V(0, 0.87f, -0.06f), V(0, 1.4f, 0.15f), 0.21f, 1.02f, 0.43f, Easy, 0.24f, 0.02f, 0);
+
+        public static readonly Motion Bump = new Motion(
+            (-0.7f, Ready),
+            (-0.45f, Body(V(0, 0.83f, -0.09f), V(0, 1.35f, 0.17f), 0.2f, 0.9f, 0.5f, Open, 0.28f, 0.05f, 0)),
+            (-0.26f, Body(V(0, 0.77f, -0.13f), V(0, 1.28f, 0.19f), 0.05f, 0.64f, 0.64f, Joined, 0.31f, 0.09f, 0, Wrapped)),
+            (-0.1f, Body(V(0, 0.72f, -0.15f), V(0, 1.22f, 0.2f), 0.02f, 0.54f, 0.69f, Joined, 0.31f, 0.1f, 0, Wrapped)),
+            (0, Body(V(0, 0.76f, -0.11f), V(0, 1.27f, 0.2f), 0.02f, 0.68f, 0.76f, Joined, 0.31f, 0.1f, 0.05f, Wrapped)),
+            (0.12f, Body(V(0, 0.87f, -0.02f), V(0, 1.41f, 0.2f), 0.02f, 0.97f, 0.82f, Joined, 0.3f, 0.1f, 0.3f, Wrapped)),
+            (0.26f, Body(V(0, 0.92f, 0.03f), V(0, 1.47f, 0.18f), 0.02f, 1.1f, 0.79f, Joined, 0.29f, 0.1f, 0.42f, Wrapped)),
+            (0.4f, Body(V(0, 0.92f, 0.02f), V(0, 1.47f, 0.16f), 0.05f, 1.08f, 0.72f, Joined, 0.28f, 0.09f, 0.3f, Wrapped)),
+            (0.56f, Body(V(0, 0.89f, -0.03f), V(0, 1.43f, 0.15f), 0.17f, 1.05f, 0.54f, Open, 0.26f, 0.05f, 0.1f)),
+            (0.72f, Ready));
+
+        public static readonly Motion Set = new Motion(
+            (-0.7f, Ready),
+            (-0.45f, Body(V(0, 0.87f, -0.04f), V(0, 1.43f, 0.08f), 0.21f, 1.38f, 0.4f, Rise, 0.2f, 0.06f, 0)),
+            (-0.24f, Body(V(0, 0.86f, -0.02f), V(0, 1.45f, 0.02f), 0.16f, 1.82f, 0.3f, Basket, 0.17f, 0.12f, 0)),
+            (-0.07f, Body(V(0, 0.84f, -0.02f), V(0, 1.43f, 0), 0.125f, 1.95f, 0.2f, Basket, 0.17f, 0.13f, 0)),
+            (0, Body(V(0, 0.83f, -0.01f), V(0, 1.42f, 0), 0.115f, 1.96f, 0.15f, Basket, 0.17f, 0.13f, 0)),
+            (0.055f, Body(V(0, 0.85f, 0), V(0, 1.44f, 0.01f), 0.115f, 1.9f, 0.14f, Deep, 0.17f, 0.13f, 0.05f)),
+            (0.11f, Body(V(0, 0.91f, 0.03f), V(0, 1.5f, 0.03f), 0.12f, 2.0f, 0.18f, Push, 0.17f, 0.13f, 0.25f)),
+            (0.2f, Body(V(0, 0.98f, 0.07f), V(0, 1.57f, 0.07f), 0.15f, 2.24f, 0.3f, Finish, 0.17f, 0.13f, 0.6f)),
+            (0.42f, Body(V(0, 0.98f, 0.08f), V(0, 1.57f, 0.08f), 0.17f, 2.22f, 0.34f, Finish, 0.17f, 0.13f, 0.6f)),
+            (0.6f, Body(V(0, 0.93f, 0.01f), V(0, 1.49f, 0.1f), 0.22f, 1.55f, 0.42f, Rise, 0.2f, 0.07f, 0.15f)),
+            (0.74f, Ready));
+    }
 }

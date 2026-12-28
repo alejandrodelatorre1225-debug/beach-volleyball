@@ -60,7 +60,8 @@ static class ModelTests
         int touches = 0, standing = 0;
         bool broken = false;
         string lowestAt = "";
-        int hits = 0;
+        int hits = 0, sets = 0, bumps = 0;
+        float apart = 0, cupped = 0, armed = 0, worstSet = 0, worstBump = 0;
         float off = 0, jump = 0;
         var last = new Vector3[4, 2];
         string jumpAt = "";
@@ -80,6 +81,27 @@ static class ModelTests
             {
                 Skeleton b = bodies[p.Id];
                 b.Update(p, match.Ball.Position, Match.TickSeconds);
+                if (p.Receive.Clock >= 0 && p.Receive.Clock < 0.012f)
+                {
+                    Vector3 middle = match.Ball.Position;
+                    if (p.Receive.Overhead)
+                    {
+                        float far = Math.Max(Vector3.Distance(b[Bone.FingersL], middle), Vector3.Distance(b[Bone.FingersR], middle));
+                        (sets, cupped, worstSet) = (sets + 1, cupped + far, Math.Max(worstSet, far));
+                    }
+                    else
+                    {
+                        float Off(Bone elbow, Bone hand)
+                        {
+                            Vector3 along = b[hand] - b[elbow];
+                            float t = Math.Clamp(Vector3.Dot(middle - b[elbow], along) / along.LengthSquared(), 0, 1);
+                            return Vector3.Distance(b[elbow] + along * t, middle);
+                        }
+                        float far = Math.Max(Off(Bone.ForearmL, Bone.HandL), Off(Bone.ForearmR, Bone.HandR));
+                        apart = Math.Max(apart, Vector3.Distance(b[Bone.FingersL], b[Bone.FingersR]));
+                        (bumps, armed, worstBump) = (bumps + 1, armed + far, Math.Max(worstBump, far));
+                    }
+                }
                 // How suddenly the hitting hand changes speed, in metres per second from one step to the next.
                 Vector3 hand = b[Bone.HandR] - p.Position, speed = (hand - last[p.Id, 0]) / Match.TickSeconds;
                 if (tick > 2 && (speed - last[p.Id, 1]).Length() > jump && match.Phase != Phase.Serving) (jump, jumpAt) = ((speed - last[p.Id, 1]).Length(), p.Pose.ToString());
@@ -102,6 +124,9 @@ static class ModelTests
         check(reach / touches < 0.75f, $"hands are near the ball when it is touched (average {reach / touches:0.00} m)");
 
         check(off / hits < 0.33f, $"the hand meets the ball on hits and serves (average {off / hits * 100:0} cm from its middle)");
+        check(cupped / sets < 0.2f, $"setters take the ball in their fingers (hands {cupped / sets * 100:0} cm from its middle on average, worst {worstSet * 100:0})");
+        check(armed / bumps < 0.2f, $"bumps come off the forearms (arms {armed / bumps * 100:0} cm from the ball's middle on average, worst {worstBump * 100:0})");
+        check(apart < 0.09f, $"hands are joined for every bump (knuckles at most {apart * 100:0} cm apart)");
         check(jump < 13, $"arms never jerk (biggest change in one step {jump:0.0} m/s, in {jumpAt})");
 
         // One player wins point after point. Each time looks different, and the arms never come apart.

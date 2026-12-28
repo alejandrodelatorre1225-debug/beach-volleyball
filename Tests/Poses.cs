@@ -68,25 +68,34 @@ static class Poses
     }
 
     /// <summary>Saves one hit, serve, pass or set from a real match as a row of stills, with the time from the touch in milliseconds.</summary>
-    public static void Strip(string path, string id, Touch kind, int from, int to, int step)
+    public static void Strip(string path, string id, Touch kind, int from, int to, int step, int skip = 0)
     {
         var match = new Match(new[] { Roster.Find(id).Stats }.Concat(Roster.Players.Take(3).Select(c => c.Stats)).ToArray(), 5);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
         var p = match.Players[0];
         var body = new Skeleton(p.Stats.HeightMeters, ModelTests.Load(id).Rest);
         var inputs = new PlayerInput[4];
-        var frames = new System.Collections.Generic.List<string>();
+        var frames = new System.Collections.Generic.List<(System.Numerics.Vector3[], System.Numerics.Quaternion[], System.Numerics.Vector3, System.Numerics.Vector3)>();
+        System.Numerics.Vector2 facing = default;
         int touched = -1, tick = 0;
-        match.Touched += e => { if (touched < 0 && e.Player == p && e.Touch == kind && tick > 600) touched = tick; };
+        match.Touched += e => { if (touched < 0 && e.Player == p && e.Touch == kind && e.Move != "Dive" && tick > 600 && skip-- == 0) touched = tick; };
         for (; touched < 0 || tick < touched + to * 0.12f + 2; tick++)
         {
             for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
             match.Step(inputs);
             body.Update(p, match.Ball.Position, Match.TickSeconds);
-            var ball = match.Ball.Position - new System.Numerics.Vector3(p.Position.X, 0, p.Position.Z);
-            frames.Add(string.Join("|", body.Positions.Zip(body.Rotations, (j, q) => $"{j.X - p.Position.X},{j.Y},{j.Z - p.Position.Z},{q.X},{q.Y},{q.Z},{q.W}")) + $";{ball.X},{ball.Y},{ball.Z}");
+            frames.Add((body.Positions.ToArray(), body.Rotations.ToArray(), match.Ball.Position, p.Position));
+            if (tick == touched || touched < 0) facing = body.Facing;
         }
-        File.WriteAllLines(path, Enumerable.Range(0, (to - from) / step + 1).Select(i => from + i * step).Select(ms => $"{ms} ms;" + frames[touched + (int)System.MathF.Round(ms * 0.12f)]));
+        // Turned so that the player faces straight ahead when they touch the ball.
+        var turn = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, -System.MathF.Atan2(facing.X, facing.Y));
+        string Write((System.Numerics.Vector3[] at, System.Numerics.Quaternion[] turned, System.Numerics.Vector3 ball, System.Numerics.Vector3 place) f)
+        {
+            System.Numerics.Vector3 Seen(System.Numerics.Vector3 v) => System.Numerics.Vector3.Transform(v - new System.Numerics.Vector3(f.place.X, 0, f.place.Z), turn);
+            var ball = Seen(f.ball);
+            return string.Join("|", f.at.Select(Seen).Zip(f.turned.Select(q => turn * q), (j, q) => $"{j.X},{j.Y},{j.Z},{q.X},{q.Y},{q.Z},{q.W}")) + $";{ball.X},{ball.Y},{ball.Z}";
+        }
+        File.WriteAllLines(path, Enumerable.Range(0, (to - from) / step + 1).Select(i => from + i * step).Select(ms => $"{ms} ms;" + Write(frames[touched + (int)System.MathF.Round(ms * 0.12f)])));
     }
 
     /// <summary>Saves a stretch of a match, 24 times a second: the ball, then every bone of all four players.</summary>

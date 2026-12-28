@@ -21,6 +21,36 @@ namespace Volleyball.Core
 
     public enum Pose { Ready, PassArmed, SetArmed, AttackLoad, Swing, Block, Dive, ServeReady, ServeLoad, Serve }
 
+    /// <summary>One pass or set, so the body can get ready for it, take the ball and follow through.</summary>
+    public class Receive
+    {
+        const float Nothing = -9;
+
+        /// <summary>Seconds since the ball was touched. Negative before that.</summary>
+        public float Clock { get; internal set; } = Nothing;
+        /// <summary>True for a set with the hands above the head, and false for a bump on the forearms.</summary>
+        public bool Overhead { get; internal set; }
+        /// <summary>Where the ball is touched.</summary>
+        public Vector3 Spot { get; internal set; }
+        /// <summary>Which way the player turns for it, along the court.</summary>
+        public Vector2 Facing { get; internal set; }
+        /// <summary>How long the ball stays on the arms or in the hands.</summary>
+        public float HoldSeconds { get; internal set; }
+        /// <summary>How fast the ball comes in, and how it leaves.</summary>
+        public float Incoming { get; internal set; }
+        public Vector3 Sent { get; internal set; }
+
+        public bool Active => Clock > Nothing;
+        /// <summary>True once the ball has been touched.</summary>
+        internal bool Done;
+
+        internal void Clear()
+        {
+            Clock = Nothing;
+            Done = false;
+        }
+    }
+
     public class Player
     {
         public readonly int Id;
@@ -36,9 +66,8 @@ namespace Volleyball.Core
         public float PoseTimer;
         /// <summary>How long before the hit this player leaves the sand.</summary>
         public float JumpSeconds { get; internal set; }
-        /// <summary>From 0 to 1 as a ball that this player should pass or set comes close.</summary>
-        public float Expecting { get; internal set; }
-        public bool ExpectingSet { get; internal set; }
+        /// <summary>The pass or set this player is about to make, is making or has just made.</summary>
+        public readonly Receive Receive = new Receive();
 
         internal bool PassArmed;
         internal float PassPressTime;
@@ -54,7 +83,6 @@ namespace Volleyball.Core
 
         public bool Airborne => Position.Y > 0.001f || VerticalSpeed > 0;
         public bool IsLoadingAttack => AttackLoading;
-        public bool IsWaitingToPass => PassArmed;
         /// <summary>True while sliding through a dive, when the player can still dig the ball.</summary>
         public bool IsDiving => DiveTime > 0;
 
