@@ -417,7 +417,7 @@ namespace Volleyball.Screens
 
         void DrawMine(ISurface surface)
         {
-            surface.Box(-2000, -2000, 2700, 5080, 0, new Tint(0x07182B, 0.72f));
+            surface.Box(-2000, -2000, 2700, 5080, 0, new Tint(0x07182B, 0.84f));
             surface.Box(110, 110, 64, 8, 4, Look.Sun);
             surface.Text("My players", 110, 126, 560, 70, 52, true, Align.Left, Look.White);
             surface.Text(Roster.Custom.Count == 0 ? "Build a player to use in any match." : "Choose one to change them.", 110, 200, 560, 40, 26, false, Align.Left, Look.Soft);

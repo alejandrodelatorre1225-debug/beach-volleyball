@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 
 namespace Volleyball.Core
 {
@@ -44,12 +45,14 @@ namespace Volleyball.Core
 
         /// <summary>Colours a body texture. Pixels are red, green, blue and alpha bytes, starting from the bottom left.</summary>
         /// <param name="digits">The ten digits one after another, each 48 by 64, from the top.</param>
-        public static void Body(CustomPlayer p, Vector3 team, byte[] digits, ReadOnlySpan<byte> from, Span<byte> to, int width, int height)
+        public static void Body(CustomPlayer p, Vector3 team, byte[] digits, byte[] from, byte[] to, int width, int height)
         {
             Vector3 skin = Palette.Skin[p.Skin], hair = Palette.Hair[p.HairColor].color, eyes = Palette.Eyes[p.Eyes].color;
             Vector3 accent = Palette.Cloth[p.Accent].color, dark = team * 0.12f + new Vector3(0.05f, 0.05f, 0.07f);
-            // An accent close to the team's colour would hide the number.
-            Vector3 number = Vector3.Distance(accent, team) < 0.45f || accent.Y + accent.X + accent.Z < 0.5f && team.Length() < 0.4f ? Vector3.One : accent;
+            // An accent close to the team's colour would hide the number. Over a pale pattern, the number is dark with a white edge.
+            bool pale = (p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes) && accent.X * 0.3f + accent.Y * 0.6f + accent.Z * 0.1f > 0.6f;
+            Vector3 edge = pale ? Vector3.One : dark;
+            Vector3 number = pale ? dark : p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes ? Vector3.One : Vector3.Distance(accent, team) < 0.45f || accent.Y + accent.X + accent.Z < 0.5f && team.Length() < 0.4f ? Vector3.One : accent;
             Vector3 red = skin * (skin.X > 0.5f ? new Vector3(0.95f, 0.66f, 0.63f) : new Vector3(0.92f, 0.68f, 0.68f));
             Vector3 shorts = ShortsColor(p, team, accent, dark);
             Vector3 stripe = Vector3.Distance(shorts, accent) < 0.2f ? (shorts.Length() > 0.9f ? dark : Vector3.One * 0.9f) : accent;
@@ -58,7 +61,8 @@ namespace Volleyball.Core
             int half = width / 2, shirtFrom = (int)(height * 0.5475f), shortsFrom = height / 4;
             int sleevesFrom = (int)(width * 0.8765f);
 
-            for (int y = 0; y < height; y++)
+            Parallel.For(0, height, y =>
+            {
                 for (int x = 0; x < width; x++)
                 {
                     int i = (y * width + x) * 4;
@@ -75,7 +79,7 @@ namespace Volleyball.Core
                     {
                         c = a > 0.9f ? accent
                             : x >= sleevesFrom ? p.Pattern == ShirtPattern.Fade ? Vector3.Lerp(dark, team, Math.Clamp((g - 0.1f) * 1.6f, 0, 1)) : team
-                            : ShirtColor(p, r * 2 - 1, g, a / 0.85f * 3.2f - 1, team, accent, dark, number, digits);
+                            : ShirtColor(p, r * 2 - 1, g, a / 0.85f * 3.2f - 1, team, accent, dark, number, edge, digits);
                         c *= b;
                     }
                     else if (y >= shortsFrom)
@@ -88,10 +92,11 @@ namespace Volleyball.Core
                     }
                     Put(to, i, c);
                 }
+            });
         }
 
         /// <summary>Colours hair, a hat or glasses.</summary>
-        public static void Part(CustomPlayer p, ReadOnlySpan<byte> from, Span<byte> to)
+        public static void Part(CustomPlayer p, byte[] from, byte[] to)
         {
             Vector3 hair = Palette.Hair[p.HairColor].color, accent = Palette.Cloth[p.Accent].color;
             for (int i = 0; i < from.Length; i += 4)
@@ -101,7 +106,7 @@ namespace Volleyball.Core
             }
         }
 
-        static void Put(Span<byte> to, int i, Vector3 c)
+        static void Put(byte[] to, int i, Vector3 c)
         {
             to[i] = (byte)(Math.Clamp(c.X, 0, 1) * 255 + 0.5f);
             to[i + 1] = (byte)(Math.Clamp(c.Y, 0, 1) * 255 + 0.5f);
@@ -132,7 +137,7 @@ namespace Volleyball.Core
         /// <param name="x">Across the chest, -1 to 1.</param>
         /// <param name="up">0 at the hem and 1 at the shoulders.</param>
         /// <param name="z">Above 0.25 is the front.</param>
-        static Vector3 ShirtColor(CustomPlayer p, float x, float up, float z, Vector3 team, Vector3 accent, Vector3 dark, Vector3 number, byte[] digits)
+        static Vector3 ShirtColor(CustomPlayer p, float x, float up, float z, Vector3 team, Vector3 accent, Vector3 dark, Vector3 number, Vector3 edge, byte[] digits)
         {
             Vector3 c = team;
             float facing = z > 0.25f ? 1 : -1;
@@ -162,9 +167,8 @@ namespace Volleyball.Core
             float size = facing > 0 ? FrontSize : BackSize;
             float ink = Ink(digits, p.Number, x * facing * AcrossToUp / size, (up - NumberUp) / size);
             if (ink <= 0) return c;
-            // A thin dark edge keeps the number readable over any pattern.
-            Vector3 fill = p.Pattern == ShirtPattern.Sash || p.Pattern == ShirtPattern.Stripes ? Vector3.One : number;
-            return ink < 0.5f ? Vector3.Lerp(c, dark, ink * 2) : Vector3.Lerp(dark, fill, ink * 2 - 1);
+            // A thin edge keeps the number readable over any pattern.
+            return ink < 0.5f ? Vector3.Lerp(c, edge, ink * 2) : Vector3.Lerp(edge, number, ink * 2 - 1);
         }
 
         /// <summary>How much of the number is at a spot. Both directions go from -0.5 to 0.5.</summary>

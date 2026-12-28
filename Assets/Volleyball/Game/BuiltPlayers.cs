@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using UnityEngine;
 using Volleyball.Core;
 using Object = UnityEngine.Object;
@@ -17,6 +18,20 @@ namespace Volleyball.Game
             public int Width, Height;
         }
 
+        /// <summary>One part with its shape and colours worked out, ready to give to Unity.</summary>
+        public class Part
+        {
+            public string File;
+            public PlayerModel Model;
+            public byte[] Pixels;
+            public int Width, Height;
+        }
+
+        // What was worked out last, so a new shirt colour doesn't have to shape the body again.
+        static readonly Dictionary<string, PlayerModel> shaped = new Dictionary<string, PlayerModel>();
+        static readonly Dictionary<string, byte[]> painted = new Dictionary<string, byte[]>();
+        const int MostKept = 12;
+
         static readonly Dictionary<string, PlayerModel> models = new Dictionary<string, PlayerModel>();
         static readonly Dictionary<string, Picture> pictures = new Dictionary<string, Picture>();
         static byte[] digits;
@@ -27,33 +42,69 @@ namespace Volleyball.Game
             models.Clear();
             pictures.Clear();
             digits = null;
+            shaped.Clear();
+            painted.Clear();
         }
 
-        /// <summary>The body first, then what goes on it. The caller destroys the meshes and materials.</summary>
-        public static List<(Mesh mesh, Material material)> Make(CustomPlayer player, Color team, out System.Numerics.Vector3[] rest)
+        /// <summary>
+        /// Starts working out a player on another thread, so the menus stay smooth. The body comes first, then what goes on it.
+        /// Call from the main thread, because only that can read the files.
+        /// </summary>
+        public static Task<List<Part>> Prepare(CustomPlayer player, Color team)
         {
-            var made = new List<(Mesh, Material)>();
+            // A copy, because the person can keep changing the player.
+            player = CustomPlayer.Load(player.Save());
             var color = new System.Numerics.Vector3(team.r, team.g, team.b);
-            float[] shape = PlayerPaint.Shape(player);
-            rest = null;
-            foreach (string file in PlayerPaint.Files(player))
+            byte[] numbers = Digits;
+            var sources = new List<(string file, PlayerModel model, Picture picture)>();
+            foreach (string file in PlayerPaint.Files(player)) sources.Add((file, Model(file), PictureOf(file)));
+            return Task.Run(() =>
             {
-                PlayerModel model = Model(file).Shaped(shape, player.HeightCm / 100f);
-                bool isBody = rest == null;
-                if (isBody) rest = model.Rest;
-                Picture from = PictureOf(file);
-                var pixels = new Color32[from.Width * from.Height];
-                Span<byte> to = MemoryMarshal.AsBytes(pixels.AsSpan());
-                if (isBody) PlayerPaint.Body(player, color, Digits, from.Pixels, to, from.Width, from.Height);
-                else PlayerPaint.Part(player, from.Pixels, to);
-                var texture = new Texture2D(from.Width, from.Height, TextureFormat.RGBA32, true) { name = file, anisoLevel = 4 };
-                texture.SetPixels32(pixels);
-                texture.Apply(true, true);
-                Material material = Materials.Lit(Color.white, file.EndsWith("glasses") ? 0.75f : 0.28f);
-                material.mainTexture = texture;
-                made.Add((PlayerView.ToMesh(model, file), material));
+                var parts = new List<Part>();
+                string body = $"{player.HeightCm} {player.Build} {player.Face}";
+                float[] shape = PlayerPaint.Shape(player);
+                foreach ((string file, PlayerModel model, Picture from) in sources)
+                {
+                    bool isBody = parts.Count == 0;
+                    parts.Add(new Part
+                    {
+                        File = file, Width = from.Width, Height = from.Height,
+                        Model = Kept(shaped, file + body, () => model.Shaped(shape, player.HeightCm / 100f)),
+                        Pixels = Kept(painted, $"{file} {color} {player.Colors}", () =>
+                        {
+                            var to = new byte[from.Pixels.Length];
+                            if (isBody) PlayerPaint.Body(player, color, numbers, from.Pixels, to, from.Width, from.Height);
+                            else PlayerPaint.Part(player, from.Pixels, to);
+                            return to;
+                        })
+                    });
+                }
+                return parts;
+            });
+        }
+
+        static T Kept<T>(Dictionary<string, T> kept, string key, Func<T> make)
+        {
+            lock (kept)
+                if (kept.TryGetValue(key, out T before)) return before;
+            T made = make();
+            lock (kept)
+            {
+                if (kept.Count >= MostKept) kept.Clear();
+                kept[key] = made;
             }
             return made;
+        }
+
+        /// <summary>The caller destroys the mesh, the material and its texture.</summary>
+        public static (Mesh mesh, Material material) Finish(Part part)
+        {
+            var texture = new Texture2D(part.Width, part.Height, TextureFormat.RGBA32, true) { name = part.File, anisoLevel = 4 };
+            texture.SetPixelData(part.Pixels, 0);
+            texture.Apply(true, true);
+            Material material = Materials.Lit(Color.white, part.File.EndsWith("glasses") ? 0.75f : 0.28f);
+            material.mainTexture = texture;
+            return (PlayerView.ToMesh(part.Model, part.File), material);
         }
 
         static byte[] Digits => digits ??= Resources.Load<TextAsset>("Parts/digits").bytes;

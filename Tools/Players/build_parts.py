@@ -80,22 +80,25 @@ class Family:
         self.shapes = [Figure(base, sex, change, self.masks) for change in SHAPES]
         self.tree = cKDTree(self.middle.body.p)
 
-    def changes(self, p):
+    def changes(self, p, facing=None):
         """How each shape moves and turns these points, copied from the nearest skin."""
         distance, near = self.tree.query(p, k=8)
         pull = 1 / (distance + 0.0004) ** 2
+        if facing is not None:
+            # Skin that faces another way, like the other lip, doesn't count.
+            pull = pull ** 2 * np.clip((self.middle.normals[near] * facing[:, None]).sum(2), 0.02, 1) ** 3
         pull /= pull.sum(1, keepdims=True)
         spread = lambda x: (x[near] * pull[:, :, None]).sum(1)
         return [(spread(s.body.p - self.middle.body.p), spread(s.normals - self.middle.normals), s.rest - self.middle.rest) for s in self.shapes]
 
 
-def save(family, name, folder, p, uv, w, normal, tris, picture):
+def save(family, name, folder, p, uv, w, normal, tris, picture, body=False):
     flip = np.array([-1, 1, 1])
     best = np.argsort(-w, 1)[:, :4]
     amount = np.take_along_axis(w, best, 1)
     amount = np.floor(amount / amount.sum(1, keepdims=True) * 255 + 0.5).astype(int)
     amount[:, 0] += 255 - amount.sum(1)
-    changes = family.changes(p)
+    changes = family.changes(p, normal if body else None)
     data = io.BytesIO()
     data.write(b'VBPM' + struct.pack('<iii', len(p), len(tris), len(BONES)))
     for x in (family.middle.rest * flip, p * flip, normal * flip, uv):
@@ -259,7 +262,7 @@ def build_body(family, shirt, shorts, folder):
 
     picture, normals = paint(final, around, bp.SIZE * 2, bp.SIZE, colour)
     p, uv, w, normal, tris = join(final, normals, 15000)
-    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, normal, tris, picture)
+    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, normal, tris, picture, True)
 
 
 def build_part(family, name, look, kinds, folder, triangles, size=256):
@@ -293,7 +296,7 @@ def build_part(family, name, look, kinds, folder, triangles, size=256):
         one, none = np.ones(len(p)), np.zeros(len(p))
         if kind == 'hair':
             q, along = p * tall, [1, .3, .3] if look['hair'] not in ('curly', 'afro') else [1, 1, 1]
-            strands = 1 + 0.26 * noise(q * along, 420, 3) + 0.26 * noise(q * along, 170) + 0.08 * noise(q, 60)
+            strands = 1 + 0.22 * noise(q * along, 420, 3) + 0.16 * noise(q * along, 170) + 0.05 * noise(q, 60)
             if look.get('bun'):
                 row = np.abs(np.sin(q[:, 0] * 330))
                 strands = strands * (0.35 + 0.95 * row) * (1 + 0.3 * np.sin(q[:, 2] * 700 + np.sign(np.sin(q[:, 0] * 330))))
@@ -323,7 +326,7 @@ def everything(family, folder, wanted):
             build_part(family, f'{sex}-under-{name}', dict(look, cap='front', flat=0.3 if name == 'curly' else 0.5), ('hair',), folder, 1600)
     for style in BANDS:
         if want(f'{sex}-band-{style}'):
-            build_part(family, f'{sex}-band-{style}', dict(sex=sex, hair=style, headband=True, band_gap=0.007 if style != 'buzz' else 0.002), ('band',), folder, 500, 64)
+            build_part(family, f'{sex}-band-{style}', dict(sex=sex, hair=style, headband=True), ('band',), folder, 500, 64)
     for way in ('front', 'back'):
         if want(f'{sex}-cap-{way}'):
             build_part(family, f'{sex}-cap-{way}', dict(sex=sex, hair='buzz', cap=way, cap_gap=0.017), ('cap',), folder, 1200, 128)

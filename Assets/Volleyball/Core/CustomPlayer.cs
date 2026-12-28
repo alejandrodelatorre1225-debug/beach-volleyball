@@ -27,6 +27,8 @@ namespace Volleyball.Core
         public string FirstName = "New", LastName = "Player";
         public bool Woman;
         public int HeightCm = 190;
+        /// <summary>The kind of player they started from, a place in Types.</summary>
+        public int Kind = 4;
         /// <summary>From -5 (slim) to 5 (strong).</summary>
         public int Build;
         public int Face, Skin = 3, Eyes, HairColor = 1;
@@ -123,6 +125,7 @@ namespace Volleyball.Core
         public void Become(int type)
         {
             var (_, height, build, order) = Types[type];
+            Kind = type;
             HeightCm = height;
             Build = build;
             for (int i = 0; i < RatingCount; i++) ratings[i] = Lowest;
@@ -144,22 +147,24 @@ namespace Volleyball.Core
             }
         }
 
+        /// <summary>What they're best at in a word or two. Ties go to the kind of player they started from.</summary>
         public string TypeName
         {
             get
             {
-                Rating best = Rating.Speed, second = Rating.Jump;
-                var order = ((Rating[])Enum.GetValues(typeof(Rating))).OrderByDescending(r => this[r]).ToArray();
-                best = order[0];
-                second = order[1];
-                if (this[best] - this[order[RatingCount - 1]] < 14) return "All-rounder";
-                bool Has(Rating r) => best == r || second == r;
-                if (Has(Rating.Blocking)) return HeightCm >= 198 ? "Big blocker" : "Blocker";
-                if (Has(Rating.Power)) return "Power hitter";
-                if (Has(Rating.Setting)) return "Playmaker";
-                if (Has(Rating.Defense)) return "Defender";
-                if (Has(Rating.Jump)) return "Athlete";
-                return Has(Rating.Accuracy) ? "Shot maker" : "Speedster";
+                var values = ratings.OrderByDescending(r => r).ToArray();
+                if (values[0] - values[RatingCount - 1] < 14) return "All-rounder";
+                int best = -1;
+                float most = 0;
+                for (int i = 0; i < Types.Length - 1; i++)
+                {
+                    Rating[] order = Types[i].order;
+                    float score = (this[order[0]] * 3 + this[order[1]] * 2 + this[order[2]]) / 6f + (i == Kind ? 2 : 0);
+                    if (score <= most) continue;
+                    most = score;
+                    best = i;
+                }
+                return best == 0 && HeightCm >= 198 ? "Big blocker" : Types[best].name;
             }
         }
 
@@ -195,7 +200,7 @@ namespace Volleyball.Core
             var lines = new List<string>
             {
                 "Id=" + Id, "FirstName=" + Clean(FirstName), "LastName=" + Clean(LastName), "Woman=" + (Woman ? 1 : 0),
-                "HeightCm=" + HeightCm, "Build=" + Build, "Face=" + Face, "Skin=" + Skin, "Eyes=" + Eyes, "HairColor=" + HairColor,
+                "Kind=" + Kind, "HeightCm=" + HeightCm, "Build=" + Build, "Face=" + Face, "Skin=" + Skin, "Eyes=" + Eyes, "HairColor=" + HairColor,
                 "Hair=" + (int)Hair, "Beard=" + (int)Beard, "Shirt=" + (int)Shirt, "Shorts=" + (int)Shorts, "Pattern=" + (int)Pattern,
                 "Accent=" + Accent, "ShortsColor=" + ShortsColor, "Number=" + Number, "Head=" + (int)Head, "Glasses=" + (Glasses ? 1 : 0),
                 "Ratings=" + string.Join(",", ratings)
@@ -205,6 +210,9 @@ namespace Volleyball.Core
 
         /// <summary>Everything that changes how the player looks, to tell when to draw them again.</summary>
         public string Looks => string.Join(",", Woman, HeightCm, Build, Face, Skin, Eyes, HairColor, Hair, Beard, Shirt, Shorts, Pattern, Accent, ShortsColor, Number, Head, Glasses);
+
+        /// <summary>Only what changes the colours on the player.</summary>
+        public string Colors => string.Join(",", Woman, Skin, Eyes, HairColor, Hair, Beard, Pattern, Accent, ShortsColor, Number);
 
         /// <summary>Reads a save. Anything missing or out of range becomes something allowed.</summary>
         public static CustomPlayer Load(string text)
@@ -224,6 +232,7 @@ namespace Volleyball.Core
             var player = new CustomPlayer
             {
                 Id = id, FirstName = Word("FirstName", "New"), LastName = Word("LastName", ""), Woman = Whole("Woman", 0, 0, 1) == 1,
+                Kind = Whole("Kind", 4, 0, Types.Length - 1),
                 HeightCm = Whole("HeightCm", 190, ShortestCm, TallestCm), Build = Whole("Build", 0, -5, 5),
                 Face = Whole("Face", 0, 0, Palette.Faces.Length - 1), Skin = Whole("Skin", 3, 0, Palette.Skin.Length - 1),
                 Eyes = Whole("Eyes", 0, 0, Palette.Eyes.Length - 1), HairColor = Whole("HairColor", 1, 0, Palette.Hair.Length - 1),
