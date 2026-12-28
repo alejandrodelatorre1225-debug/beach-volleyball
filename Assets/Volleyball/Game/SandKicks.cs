@@ -22,8 +22,8 @@ namespace Volleyball.Game
 
         public SandKicks(Transform parent)
         {
-            grains = Make(parent, "Sand grains", 500, 1, 1);
-            puffs = Make(parent, "Sand puffs", 120, 0.06f, 2.4f);
+            grains = Make(parent, "Sand grains", 900, 1, 1);
+            puffs = Make(parent, "Sand puffs", 160, 0.06f, 2.4f);
         }
 
         static ParticleSystem Make(Transform parent, string name, int most, float gravity, float grow)
@@ -63,22 +63,22 @@ namespace Volleyball.Game
                 Vector3 at = p.Position.ToUnity(), way = new Vector3(p.Velocity.X, 0, p.Velocity.Y);
                 at.y = 0.02f;
                 bool up = p.Airborne;
-                if (f.Up && !up) Kick(at, way * 0.25f, 16, 1.5f, 0.55f);        // landing
-                if (!f.Up && up) Kick(at, -way * 0.2f, 8, 1.2f, 0.35f);         // taking off
-                if (p.IsDiving != f.Diving) Kick(at + way.normalized * (f.Diving ? 0.7f : 0), way * 0.4f, f.Diving ? 30 : 12, 1.9f, 0.8f);
+                if (f.Up && !up) Kick(at, way * 0.25f, 30, 1.9f, 0.6f);        // landing
+                if (!f.Up && up) Kick(at, -way * 0.2f, 14, 1.5f, 0.4f);         // taking off
+                if (p.IsDiving != f.Diving) Kick(at + way.normalized * (f.Diving ? 0.7f : 0), way * 0.4f, f.Diving ? 60 : 20, 2.3f, 0.9f);
                 float moved = System.Numerics.Vector3.Distance(p.Position, f.Last);
                 f.Walked = up || moved > 1 ? 0 : f.Walked + moved;
                 if (f.Walked > 0.85f && way.magnitude > 1.6f)
                 {
                     f.Walked = 0;
-                    Kick(at, -way * 0.22f, 4, 0.9f, 0.25f);
+                    Kick(at, -way * 0.22f, 7, 1.2f, 0.26f);
                 }
                 f.Up = up;
                 f.Diving = p.IsDiving;
                 f.Last = p.Position;
             }
             bool down = match.Ball.Position.Y < Ball.Radius + 0.05f;
-            if (down && !ballDown) Kick(match.Ball.Position.ToUnity(), match.Ball.Velocity.ToUnity() * 0.06f, 14, 1.6f, 0.4f);
+            if (down && !ballDown) Kick(match.Ball.Position.ToUnity(), match.Ball.Velocity.ToUnity() * 0.06f, 30, 2.0f, 0.5f);
             ballDown = down;
         }
 
@@ -91,8 +91,9 @@ namespace Volleyball.Game
                 bit.position = at + new Vector3(side.x, 0, side.y) * 0.12f;
                 bit.velocity = way + new Vector3(side.x * 1.1f, Random.Range(0.35f, 1f) * up, side.y * 1.1f);
                 bit.startLifetime = Random.Range(0.25f, 0.55f);
-                bit.startSize = Random.Range(0.018f, 0.042f);
-                bit.startColor = Color * Random.Range(0.75f, 1f) + new Color(0, 0, 0, 1);
+                bit.startSize = Random.Range(0.035f, 0.085f);
+                // Grains look dark against the lit sand, with a few that catch the sun.
+                bit.startColor = Color * (i % 3 == 0 ? 1.08f : Random.Range(0.48f, 0.72f)) + new Color(0, 0, 0, 1);
                 grains.Emit(bit, 1);
             }
             for (int i = 0; i < count / 4; i++)
@@ -103,7 +104,7 @@ namespace Volleyball.Game
                 bit.startLifetime = Random.Range(0.45f, 0.9f);
                 bit.startSize = dust * Random.Range(0.7f, 1.2f);
                 Color color = Color;
-                color.a = 0.20f;
+                color.a = 0.42f;
                 bit.startColor = color;
                 puffs.Emit(bit, 1);
             }
