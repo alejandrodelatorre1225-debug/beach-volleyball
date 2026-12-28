@@ -62,6 +62,8 @@ namespace Volleyball.Places
         /// <summary>How hard the wind blows. 1 is a sea breeze.</summary>
         public float Wind = 1;
         public float FogFrom = 60, FogTo = 420;
+        /// <summary>Sand in the air.</summary>
+        public Vector3 Dust = new Vector3(0.93f, 0.85f, 0.68f);
         public float Exposure = 0.3f, Contrast = 8, Saturation = 16;
         public Vector3 Lines = new Vector3(0.08f, 0.22f, 0.65f), Tape = new Vector3(0.95f, 0.8f, 0.1f), Posts = new Vector3(0.85f, 0.85f, 0.88f);
 

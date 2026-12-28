@@ -34,7 +34,7 @@ namespace Volleyball.Places
                 Sky = "sky_jungle",
                 Sun = Vector3.Normalize(new Vector3(0.30f, 0.80f, -0.36f)), SunColor = new Vector3(1f, 0.95f, 0.78f), SunPower = 1.85f,
                 Above = new Vector3(0.62f, 0.70f, 0.72f), Around = new Vector3(0.56f, 0.63f, 0.54f), Below = new Vector3(0.38f, 0.38f, 0.26f),
-                Fog = new Vector3(0.66f, 0.80f, 0.72f), High = new Vector3(0.12f, 0.30f, 0.24f), FogFrom = 24, FogTo = 170, Wind = 0.45f, Saturation = 22, Contrast = 8,
+                Fog = new Vector3(0.66f, 0.80f, 0.72f), High = new Vector3(0.12f, 0.30f, 0.24f), FogFrom = 24, FogTo = 170, Wind = 0.45f, Saturation = 22, Contrast = 8, Dust = new Vector3(0.82f, 0.73f, 0.56f),
                 Lines = new Vector3(0.93f, 0.93f, 0.88f), Tape = new Vector3(0.96f, 0.78f, 0.16f), Posts = new Vector3(0.42f, 0.29f, 0.17f)
             };
             var b = new Builder(21);

@@ -18,6 +18,7 @@ These come from the finished Windows game playing itself. It runs at about 170 f
 - **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
 - **Build your own player.** Pick a body, height, face, hair and outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
 - **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
+- **Three courts.** A Fiji beach with a turquoise lagoon, a college campus in early autumn, and a jungle clearing between a waterfall and an old temple. Each has its own light, wind and sound.
 - **One or two people.** Play both teammates yourself, or each control one.
 - **A phone is a controller.** Scan the code on the screen. There is no app to install.
 
@@ -50,11 +51,12 @@ The pause screen shows these for whichever controller you're using.
 | Folder | What it does |
 |---|---|
 | `Assets/Volleyball/Core` | Rules, ball flight, timing, ratings, computer players and body animation |
-| `Assets/Volleyball/Beach` | The sand, sea, sky and palm trees, all made in code |
+| `Assets/Volleyball/Places` | The three courts: land, trees, buildings, water and sound, all made in code |
 | `Assets/Volleyball/Screens` | Menus, the pause screen and the QR code |
 | `Assets/Volleyball/Phone` | The small web server and page that turn a phone into a controller |
 | `Assets/Volleyball/Game` | The Unity side: drawing, sound, controllers and the match loop |
 | `Tools/Players` | Python that builds the player models |
+| `Tools/Places` | Python that paints the pictures for the courts: sand, bark, leaves, bricks and skies |
 | `Tests` | Checks that run without Unity |
 
 - **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
@@ -62,12 +64,14 @@ The pause screen shows these for whichever controller you're using.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
 - **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
 - **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
-- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures.
+- **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts.
+- **Everything around the court is grown, not downloaded.** Palms, oaks and jungle trees come from a few rules, and a custom shader adds wind, sunlight through the leaves, footprints and waves.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 
 Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
 
 ### Change things
+- Courts: `Assets/Volleyball/Places/Fiji.cs`, `Campus.cs` and `Jungle.cs`. Their pictures: `Tools/Places/paint.py`
 - Player ratings: `Assets/Volleyball/Core/Roster.cs`
 - Set and hit types: `Assets/Volleyball/Core/Moves.cs`
 - Skill point costs, limits and starting builds: `Assets/Volleyball/Core/CustomPlayer.cs`. Colors: `Palette.cs`. The hair, hats and clothes come from `Tools/Players/build_parts.py`

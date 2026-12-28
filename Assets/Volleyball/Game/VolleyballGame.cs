@@ -53,6 +53,7 @@ namespace Volleyball.Game
         Sounds sounds;
         PlaceView place;
         CourtView court;
+        SandKicks sand;
         ColorAdjustments colors;
         Camera view;
         Transform ball, ballShadow, landing;
@@ -77,6 +78,7 @@ namespace Volleyball.Game
             BuildCamera();
             sounds = new Sounds(gameObject);
             court = new CourtView(transform);
+            sand = new SandKicks(transform);
             place = new PlaceView(transform);
             place.Changed += UsePlace;
             menu.Setup.Place = (Place)Mathf.Clamp(PlayerPrefs.GetInt(PlaceKey, 0), 0, MatchSetup.PlaceNames.Length - 1);
@@ -191,6 +193,7 @@ namespace Volleyball.Game
         void UsePlace()
         {
             court.Paint(place.Scenery);
+            sand.Color = PlaceView.Of(place.Scenery.Dust);
             sounds.Surround(place.Kind);
             colors.postExposure.Override(place.Scenery.Exposure);
             colors.contrast.Override(place.Scenery.Contrast);
@@ -486,6 +489,8 @@ namespace Volleyball.Game
                 views[p.Id].Visible = !showing;
                 if (!showing) views[p.Id].Update(ballNow, MarkOf(p), step, MoodOf(p), behind);
             }
+
+            if (!showing && step > 0) sand.Update(match);
 
             Vector3 at = ballNow.ToUnity();
             Vector3 speed = match.Ball.Velocity.ToUnity();
