@@ -152,6 +152,7 @@ namespace Volleyball.Game
                 all.Quick |= s.Quick;
                 all.SwitchPressed |= s.SwitchPressed;
                 all.ModePressed |= s.ModePressed;
+                if (s.NextServe != 0) all.NextServe = s.NextServe;
             }
             return all;
         }
@@ -162,6 +163,7 @@ namespace Volleyball.Game
             foreach (Source source in sources.Values)
             {
                 source.State.PassPressed = source.State.DivePressed = source.State.SwitchPressed = source.State.ModePressed = false;
+                source.State.NextServe = 0;
                 // A phone's quick set button is pass and quick together, so it also waits for a tick.
                 if (source.Kind == Device.Phone) source.State.Quick = false;
             }
@@ -195,6 +197,8 @@ namespace Volleyball.Game
             if (stick.x != 0) held = stick.x > 0 ? 1 : -1;
             source.State.PassPressed |= keys.jKey.wasPressedThisFrame;
             source.State.SwitchPressed |= keys.qKey.wasPressedThisFrame;
+            if (keys.qKey.wasPressedThisFrame) source.State.NextServe = -1;
+            if (keys.eKey.wasPressedThisFrame) source.State.NextServe = 1;
             source.State.DivePressed |= keys.spaceKey.wasPressedThisFrame;
             source.State.ModePressed |= keys.tKey.wasPressedThisFrame;
             source.State.Quick = keys.leftShiftKey.isPressed;
@@ -226,6 +230,8 @@ namespace Volleyball.Game
             source.State.PassPressed |= pad.buttonSouth.wasPressedThisFrame;
             source.State.DivePressed |= pad.buttonNorth.wasPressedThisFrame;
             source.State.SwitchPressed |= pad.leftShoulder.wasPressedThisFrame;
+            if (pad.leftShoulder.wasPressedThisFrame) source.State.NextServe = -1;
+            if (pad.rightShoulder.wasPressedThisFrame) source.State.NextServe = 1;
             source.State.ModePressed |= pad.dpad.up.wasPressedThisFrame;
             source.State.Quick = pad.rightShoulder.isPressed;
             source.State.AttackHeld = pad.buttonWest.isPressed || pad.buttonEast.isPressed;
@@ -243,7 +249,8 @@ namespace Volleyball.Game
             float turn = pad.rightStick.ReadValue().x;
             if (Mathf.Abs(turn) > StickDeadZone) menu.Turn = turn;
             Flick(source, stick);
-            if (stick != Vector2.zero || Mathf.Abs(turn) > StickDeadZone || pad.buttonSouth.isPressed || pad.buttonNorth.isPressed || pad.startButton.isPressed || source.State.AttackHeld)
+            if (stick != Vector2.zero || Mathf.Abs(turn) > StickDeadZone || pad.buttonSouth.isPressed || pad.buttonNorth.isPressed || pad.startButton.isPressed
+                || pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || source.State.AttackHeld)
                 Device = source.Kind;
         }
 
@@ -263,6 +270,7 @@ namespace Volleyball.Game
                 source.State.PassPressed |= Pressed(PhoneButtons.Pass);
                 source.State.DivePressed |= Pressed(PhoneButtons.Dive);
                 source.State.SwitchPressed |= Pressed(PhoneButtons.Switch);
+                if (Pressed(PhoneButtons.Switch)) source.State.NextServe = 1;
                 source.State.Quick |= Down(PhoneButtons.Quick) || Pressed(PhoneButtons.Quick);
                 source.State.AttackHeld = Down(PhoneButtons.Hit) || Down(PhoneButtons.Soft);
                 source.State.Soft = Down(PhoneButtons.Soft);

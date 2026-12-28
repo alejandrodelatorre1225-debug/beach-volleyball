@@ -129,43 +129,47 @@ namespace Volleyball.Game
                 new Color(0.2f, 0.95f, 0.35f, 0.85f));
         }
 
-        /// <summary>The three serves, while the person whose turn it is can still pick one.</summary>
+        /// <summary>The serves this player can do, in the bottom right corner until the toss. Someone with only one has nothing to pick.</summary>
         void DrawServes(float unit, Device device)
         {
-            Player server = match.Server;
-            if (match.Phase != Phase.Serving || server.Pose != Pose.ServeReady) return;
-            bool mine = false;
-            foreach (HumanTeam person in people) mine |= person.Active == server;
-            if (!mine) return;
+            HumanTeam person = null;
+            foreach (HumanTeam p in people) if (p.PickingServe) person = p;
+            if (person == null) return;
 
-            string[] names = { "Standing", "Jump serve", "Skyball" };
-            float gap = 8 * unit, height = 32 * unit, top = 102 * unit, all = -gap;
-            var widths = new float[3];
-            for (int i = 0; i < 3; i++) all += (widths[i] = WidthOf(names[i], label) + 30 * unit) + gap;
-            float x = (Screen.width - all) / 2;
-            string locked = null;
-            for (int i = 0; i < 3; i++)
+            Player server = person.Active;
+            float gap = 8 * unit, height = 32 * unit, top = Screen.height - height - 18 * unit, x = Screen.width - 18 * unit;
+            (string before, string after) = device == Device.Keyboard ? ("Q", "E") : device == Device.Xbox ? ("LB", "RB")
+                : device == Device.PlayStation ? ("L1", "R1") : (null, "Switch");
+            // From the right edge inwards: a button, the serves this player can do, and the other button.
+            Key(after);
+            for (int i = 2; i >= 0; i--)
             {
                 var serve = (ServeKind)i;
-                bool can = server.Stats.Can(serve), on = server.Serve == serve;
-                var pill = new Rect(x, top, widths[i], height);
+                if (!server.Stats.Can(serve)) continue;
+                string name = serve == ServeKind.Jump ? "Jump serve" : serve == ServeKind.Sky ? "Skyball" : "Standing";
+                float width = WidthOf(name, label) + 30 * unit;
+                var pill = new Rect(x - width, top, width, height);
+                bool on = server.Serve == serve;
                 Fill(pill, on ? new Color(1f, 0.79f, 0.2f, 0.95f) : new Color(0.04f, 0.07f, 0.13f, 0.8f));
                 if (on)
                 {
                     label.normal.textColor = new Color(0.04f, 0.07f, 0.13f);
-                    GUI.Label(pill, names[i], label);
+                    GUI.Label(pill, name, label);
                 }
-                else Shadowed(pill, names[i], label, can ? Color.white : new Color(1, 1, 1, 0.35f));
-                if (!can)
-                    locked = (locked == null ? "" : locked + "     ") + (serve == ServeKind.Jump ? $"Jump serve needs {PlayerStats.JumpServeNeeds} jump" : $"Skyball needs {PlayerStats.SkyServeNeeds} hit accuracy");
-                x += widths[i] + gap;
+                else Shadowed(pill, name, label, Color.white);
+                x -= width + gap;
             }
-            string button = device == Device.Keyboard ? "J" : device == Device.Xbox ? "A" : device == Device.PlayStation ? "Cross" : "Pass";
-            string help = server.Stats.Can(ServeKind.Jump) || server.Stats.Can(ServeKind.Sky) ? button + " picks the serve" : null;
-            if (locked != null) help = help == null ? locked : help + "     " + locked;
-            hint.alignment = TextAnchor.MiddleCenter;
-            Shadowed(new Rect(0, top + height + 4 * unit, Screen.width, 26 * unit), help, hint, Color.white);
-            hint.alignment = TextAnchor.MiddleLeft;
+            Key(before);
+
+            void Key(string button)
+            {
+                if (button == null) return;
+                float width = WidthOf(button, hint) + 12 * unit;
+                hint.alignment = TextAnchor.MiddleCenter;
+                Shadowed(new Rect(x - width, top, width, height), button, hint, Color.white);
+                hint.alignment = TextAnchor.MiddleLeft;
+                x -= width + gap;
+            }
         }
 
         /// <summary>An arrow at the top of the screen while the ball is too high to see.</summary>

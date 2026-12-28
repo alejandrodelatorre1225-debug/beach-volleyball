@@ -189,9 +189,25 @@ static class MoveTests
         var plain = new PlayerStats { Jump = 60, Accuracy = 60 };
         var match = new Match(new[] { plain, plain, Sure(), Sure() }, 3);
         var inputs = new PlayerInput[4];
-        inputs[match.Server.Id].PassPressed = true;
+        inputs[match.Server.Id].NextServe = 1;
         match.Step(inputs);
         bool locked = match.Server.Serve == ServeKind.Standing;
+        // The bumpers go round only the serves a player has, and don't switch players while they do.
+        ServeKind After(PlayerStats who, int way, bool pass = false)
+        {
+            var m = new Match(new[] { who, who, Sure(), Sure() }, 3);
+            var human = new HumanTeam(m, 0, 1);
+            var pressed = new PlayerInput[4];
+            human.Apply(default, pressed);
+            Player was = human.Active;
+            human.Apply(new PadState { NextServe = way, SwitchPressed = way < 0, PassPressed = pass }, pressed);
+            m.Step(pressed);
+            return human.Active == was && m.Server == was ? m.Server.Serve : (ServeKind)(-1);
+        }
+        var jumper = new PlayerStats { Jump = 90, Accuracy = 60 };
+        var both = new PlayerStats { Jump = 90, Accuracy = 90 };
+        check(After(both, 1) == ServeKind.Jump && After(both, -1) == ServeKind.Sky && After(jumper, -1) == ServeKind.Jump && After(both, 0, true) == ServeKind.Standing,
+            "the bumpers pick between the serves a player can do, both ways, and pass no longer does");
 
         bool behind = true, high = true, free = true;
         float top = 0, contact = 0;

@@ -36,7 +36,7 @@ The pause screen shows these for whichever controller you're using.
 |---|---|---|---|---|
 | Move and aim | WASD | Left stick | Left stick | Left thumb |
 | Pass or set (press in the green) | J | A | Cross | Pass |
-| Pick a serve: standing, jump or skyball (before serving) | J | A | Cross | Pass |
+| Pick a serve: standing, jump or skyball (before serving) | Q or E | LB or RB | L1 or R1 | Switch |
 | Serve or hard hit (hold, release in the green) | K | X | Square | Hit |
 | Roll shot (hold, release in the green) | L | B | Circle | Soft |
 | Cut shot (same, aiming left or right) | L + A/D | B + stick | Circle + stick | Soft + thumb |

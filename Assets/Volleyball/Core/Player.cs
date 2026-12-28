@@ -18,6 +18,8 @@ namespace Volleyball.Core
         /// <summary>Makes a set low and fast. With the aim to one side, it goes out to that sideline.</summary>
         public bool QuickSet;
         public HitKind Hit;
+        /// <summary>Before a serve: 1 picks the next kind of serve this player can do, and -1 the one before.</summary>
+        public int NextServe;
     }
 
     public enum Pose { Ready, PassArmed, SetArmed, AttackLoad, Swing, Block, Dive, ServeReady, ServeLoad, Serve }

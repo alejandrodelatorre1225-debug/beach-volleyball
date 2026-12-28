@@ -303,13 +303,15 @@ static class MenuTests
         second.Apply(new PadState { Stick = new System.Numerics.Vector2(-1, 0) }, inputs);
         bool own = first.Active == match.Players[0] && second.Active == match.Players[1] && inputs[0].Move.X > .5f && inputs[1].Move.X < -.5f;
         // In a career, staying as one player always means the person's own character.
-        var star = new HumanTeam(match, 0, 4) { Own = match.Players[0] };
+        // They can only do a plain serve, so the switch button isn't busy picking one.
+        var plain = new Match(new[] { 60, 60, 60, 60 }.Select(r => new PlayerStats { Jump = r, Accuracy = r }).ToArray(), 4, 0);
+        var star = new HumanTeam(plain, 0, 4) { Own = plain.Players[0] };
         star.Apply(new PadState { SwitchPressed = true }, inputs);
-        own &= star.Active == match.Players[1];
+        own &= star.Active == plain.Players[1];
         star.Apply(new PadState { ModePressed = true }, inputs);
-        own &= star.Active == match.Players[0] && star.TeammatePlays;
+        own &= star.Active == plain.Players[0] && star.TeammatePlays;
         star.Apply(new PadState { SwitchPressed = true }, inputs);
-        own &= star.Active == match.Players[0];
+        own &= star.Active == plain.Players[0];
         var far = new HumanTeam(match, 1, 3);
         far.Apply(new PadState { Stick = new System.Numerics.Vector2(0, -1) }, inputs);
         check(own && inputs[far.Active.Id].Aim.Y > .5f && inputs[far.Active.Id].Move.Y < -.5f, "friends control the right players, on one team or against each other");

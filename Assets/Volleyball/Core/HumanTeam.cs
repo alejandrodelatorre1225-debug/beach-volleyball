@@ -14,6 +14,7 @@ namespace Volleyball.Core
         public bool Quick;
         public bool SwitchPressed;
         public bool ModePressed;
+        public int NextServe;       // 1 or -1 to pick another serve
     }
 
     /// <summary>
@@ -46,6 +47,9 @@ namespace Volleyball.Core
         public bool TeammatePlays => only != null || OnePlayer || stayThisRally;
         /// <summary>True while the person is loading a hit or serve.</summary>
         public bool Aiming => Active.IsLoadingAttack || Active.Pose == Pose.ServeLoad;
+        /// <summary>True while the person is about to serve and has more than one kind to choose from.</summary>
+        public bool PickingServe => match.Phase == Phase.Serving && match.Server == Active && Active.Pose == Pose.ServeReady
+            && (Active.Stats.Can(ServeKind.Jump) || Active.Stats.Can(ServeKind.Sky));
         /// <summary>Where a perfectly timed hit or serve would land.</summary>
         public Vector3 AimSpot { get; private set; }
         public HitKind Shot { get; private set; }
@@ -69,6 +73,9 @@ namespace Volleyball.Core
         /// <summary>Fills in the inputs for the players this person looks after.</summary>
         public void Apply(PadState pad, PlayerInput[] inputs)
         {
+            // The same buttons that switch players pick the serve while there's one to pick.
+            if (PickingServe) pad.SwitchPressed = false;
+            else pad.NextServe = 0;
             if (only == null)
             {
                 if (pad.ModePressed) OnePlayer = !OnePlayer;
@@ -123,7 +130,8 @@ namespace Volleyball.Core
                 AttackHeld = attackHeld,
                 Hit = Shot,
                 DivePressed = pad.DivePressed,
-                QuickSet = pad.Quick
+                QuickSet = pad.Quick,
+                NextServe = pad.NextServe
             };
         }
 

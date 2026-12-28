@@ -429,9 +429,10 @@ namespace Volleyball.Core
             p.Velocity = new Vector2(0, Glide * forward);
         }
 
-        void PickServe(Player p)
+        /// <summary>Goes round the serves this player can do, one way or the other.</summary>
+        void PickServe(Player p, int way)
         {
-            do p.Serve = (ServeKind)(((int)p.Serve + 1) % 3);
+            do p.Serve = (ServeKind)(((int)p.Serve + (way > 0 ? 1 : 2)) % 3);
             while (!p.Stats.Can(p.Serve));
         }
 
@@ -444,7 +445,7 @@ namespace Volleyball.Core
             }
             if (Server.Pose != Pose.ServeLoad)
             {
-                if (input.PassPressed) PickServe(Server);
+                if (input.NextServe != 0) PickServe(Server, input.NextServe);
                 HoldBall();
                 bool there = Vector3.Distance(Server.Position, ServeSpot(Server, Server)) < 0.06f;
                 if (input.AttackHeld && phaseTimer > 0.3f && there)

@@ -298,6 +298,7 @@ namespace Volleyball.Game
                 controllers.ClearPresses();
                 for (int i = 0; i < people.Count; i++)
                     pads[i].PassPressed = pads[i].SwitchPressed = pads[i].ModePressed = pads[i].DivePressed = false;
+                for (int i = 0; i < people.Count; i++) pads[i].NextServe = 0;
             }
         }
 

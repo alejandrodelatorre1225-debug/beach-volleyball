@@ -167,7 +167,7 @@ namespace Volleyball.Core
                     : Skill > 0.5f && pick > 0.9 && me.Stats.Can(ServeKind.Sky) ? ServeKind.Sky : ServeKind.Standing;
                 if (OnlyServe.HasValue && me.Stats.Can(OnlyServe.Value)) serve = OnlyServe.Value;
             }
-            input.PassPressed = me.Pose == Pose.ServeReady && me.Serve != serve;
+            input.NextServe = me.Pose == Pose.ServeReady && me.Serve != serve ? 1 : 0;
             serveWait += Match.TickSeconds;
             input.Aim = aim;
             float releaseAt = Match.ServeSweetSpot + timingError / Match.MeterSeconds(me.Serve);
