@@ -3,28 +3,28 @@ using System.Collections.Generic;
 
 namespace Volleyball.Screens
 {
-    public enum PauseChoice { None, Resume, Restart, SwitchMode, Window, Leave }
+    public enum PauseChoice { None, Resume, Restart, SwitchMode, Camera, Window, Leave }
 
     /// <summary>The pause menu: what's on it, how to move around it, and how it's laid out.</summary>
     public class PauseScreen : IScreen
     {
-        const float MenuX = 130, MenuWidth = 430, ItemTop = 400;
+        const float MenuX = 130, MenuWidth = 430, ItemTop = 360;
 
-        readonly ButtonColumn buttons = new ButtonColumn(MenuX, ItemTop, MenuWidth, 84, 18);
+        readonly ButtonColumn buttons = new ButtonColumn(MenuX, ItemTop, MenuWidth, 80, 12);
         PauseChoice[] items;
 
         public PauseScreen() => Open(Device.Keyboard);
 
         public Device Device { get; private set; }
-        public bool OnePlayer, FullScreen;
+        public bool OnePlayer, FullScreen, SideCamera;
         public string Score = "";
 
         /// <param name="canSwitch">True when one person plays both teammates, so they can choose to stay as one.</param>
         public void Open(Device device, bool canSwitch = true)
         {
             items = canSwitch
-                ? new[] { PauseChoice.Resume, PauseChoice.SwitchMode, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave }
-                : new[] { PauseChoice.Resume, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave };
+                ? new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.SwitchMode, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave }
+                : new[] { PauseChoice.Resume, PauseChoice.Camera, PauseChoice.Window, PauseChoice.Restart, PauseChoice.Leave };
             buttons.Labels = Array.ConvertAll(items, Label);
             buttons.Selected = 0;
             Device = device;
@@ -44,7 +44,7 @@ namespace Volleyball.Screens
         public void Draw(ISurface surface)
         {
             Look.Cover(surface, Look.Backdrop);
-            Look.Title(surface, "Paused", Score, MenuX, 196);
+            Look.Title(surface, "Paused", Score, MenuX, 166);
             buttons.Labels = Array.ConvertAll(items, Label);
             buttons.Draw(surface);
             string help = $"{Look.ConfirmName(Device)} to choose, {Look.BackName(Device)} to resume";
@@ -58,6 +58,7 @@ namespace Volleyball.Screens
             {
                 case PauseChoice.Resume: return "Resume";
                 case PauseChoice.Restart: return "Restart match";
+                case PauseChoice.Camera: return SideCamera ? "Camera: from the side" : "Camera: from behind";
                 case PauseChoice.Window: return Look.WindowLabel(FullScreen);
                 case PauseChoice.Leave: return "Leave match";
                 default: return OnePlayer ? "Playing: one player" : "Playing: both players";

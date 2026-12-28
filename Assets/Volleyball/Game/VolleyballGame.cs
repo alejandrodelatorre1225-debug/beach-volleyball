@@ -70,7 +70,8 @@ namespace Volleyball.Game
                 if (root != gameObject && (root.GetComponent<Camera>() != null || root.GetComponent<Light>() != null))
                     root.SetActive(false);
 
-            Application.targetFrameRate = 60;
+            // One picture for each time the screen refreshes. Anything else makes movement stutter.
+            QualitySettings.vSyncCount = 1;
             beach = new BeachView(transform);
             CourtView.Build(transform);
             BuildCamera();
@@ -119,6 +120,7 @@ namespace Volleyball.Game
         {
             demo = true;
             setup = new MatchSetup();
+            matchCamera.Angle = CameraAngle.Behind;
             Build(0);
             for (int i = 0; i < 4; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + i) { Skill = DemoSkill });
         }
@@ -127,6 +129,7 @@ namespace Volleyball.Game
         {
             demo = false;
             setup = chosen;
+            matchCamera.Angle = touring ? MatchCamera.UsualFor(chosen.Mode) : (CameraAngle)PlayerPrefs.GetInt(AngleKey, (int)MatchCamera.UsualFor(chosen.Mode));
             Build(chosen.Points);
             int First(int person) => person < menu.People.Count ? menu.People[person].id : -1;
             switch (chosen.Mode)
@@ -161,6 +164,16 @@ namespace Volleyball.Game
             controllers.ClearPresses();
             screen.Hide();
             state = State.Playing;
+        }
+
+        /// <summary>Each kind of match remembers the view that was last picked for it.</summary>
+        string AngleKey => "Camera." + setup.Mode;
+
+        void SwitchCamera()
+        {
+            matchCamera.Angle = matchCamera.Angle == CameraAngle.Side ? CameraAngle.Behind : CameraAngle.Side;
+            pause.SideCamera = matchCamera.Angle == CameraAngle.Side;
+            if (!touring) PlayerPrefs.SetInt(AngleKey, (int)matchCamera.Angle);
         }
 
         static int Seed => Environment.TickCount;
@@ -221,7 +234,10 @@ namespace Volleyball.Game
         void Simulate()
         {
             for (int i = 0; i < people.Count; i++)
+            {
                 pads[i] = people[i].Controller < 0 ? controllers.Everyone() : controllers.Get(people[i].Controller);
+                pads[i].Stick = matchCamera.ToCourt(pads[i].Stick);
+            }
 
             owedTime = Mathf.Min(owedTime + Time.deltaTime, MaxTicksPerFrame * Match.TickSeconds);
             while (owedTime >= Match.TickSeconds && match.Phase != Phase.MatchOver)
@@ -339,6 +355,7 @@ namespace Volleyball.Game
         {
             state = State.Paused;
             pause.OnePlayer = people[0].Team.OnePlayer;
+            pause.SideCamera = matchCamera.Angle == CameraAngle.Side;
             pause.Score = $"{Tidy(setup.HomeName)} {match.Score[0]}, {Tidy(setup.AwayName)} {match.Score[1]}";
             pause.Open(controllers.Device, setup.Mode == GameMode.Solo);
             screen.Show(pause);
@@ -414,6 +431,10 @@ namespace Volleyball.Game
                         OpenTitle();
                         controllers.ClearPresses();
                         return;
+                    case PauseChoice.Camera:
+                        SwitchCamera();
+                        changed = true;
+                        break;
                     case PauseChoice.Window:
                         ChangeWindow();
                         break;
@@ -434,13 +455,16 @@ namespace Volleyball.Game
             beach.Update(Time.time);
             UpdateShownPlayer();
             bool showing = shownView != null;
+            // The match moves in steps, and pictures come at other times. Drawing the moment in between keeps movement even.
+            float behind = Mathf.Max(0, Match.TickSeconds - owedTime);
+            System.Numerics.Vector3 ballNow = match.BallAt(behind);
             foreach (Player p in match.Players)
             {
                 views[p.Id].Visible = !showing;
-                if (!showing) views[p.Id].Update(match.Ball, MarkOf(p), step, MoodOf(p));
+                if (!showing) views[p.Id].Update(ballNow, MarkOf(p), step, MoodOf(p), behind);
             }
 
-            Vector3 at = match.Ball.Position.ToUnity();
+            Vector3 at = ballNow.ToUnity();
             Vector3 speed = match.Ball.Velocity.ToUnity();
             ball.gameObject.SetActive(!showing);
             ballShadow.gameObject.SetActive(!showing);
@@ -469,7 +493,7 @@ namespace Volleyball.Game
             }
             if (showing) return;
 
-            matchCamera.Update(match, Time.deltaTime);
+            matchCamera.Update(match, step);
             view.transform.position = matchCamera.Position.ToUnity();
             view.transform.LookAt(matchCamera.LookAt.ToUnity());
         }
@@ -538,7 +562,7 @@ namespace Volleyball.Game
             showAt = Vector3.Lerp(showAt, at, ease);
             view.transform.position = showFrom;
             view.transform.LookAt(showAt);
-            var toCamera = new Ball { Position = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4) };
+            var toCamera = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4);
             shownView.Update(toCamera, null, Time.deltaTime, tourMood);
         }
 

@@ -11,7 +11,7 @@ static class BeachTests
         for (float z = -13.4f; z <= 13.4f; z += .4f) flat &= Math.Abs(Terrain.Height(x, z)) < .001f;
         check(flat, "the sand is flat everywhere players can run");
         var palms = Layout.Palms();
-        check(palms.Count == 22 && palms.All(p => Math.Abs(p.Position.X) > 11), "palm trees stay clear of the court");
+        check(palms.Count == 31 && palms.All(p => Math.Abs(p.Position.X) > 11 && (p.Position.X < 24 || p.Position.Z > -5) && !(p.Position.X is > 0 and < 24 && p.Position.Z < 15)), "palm trees stay clear of the court and of both cameras");
         var sand = Painter.Sand();
         float seam = Enumerable.Range(0, Painter.SandSize).Average(y => Math.Abs(sand[y * Painter.SandSize].X - sand[y * Painter.SandSize + Painter.SandSize - 1].X));
         float inside = Enumerable.Range(0, Painter.SandSize).Average(y => Math.Abs(sand[y * Painter.SandSize + 200].X - sand[y * Painter.SandSize + 201].X));

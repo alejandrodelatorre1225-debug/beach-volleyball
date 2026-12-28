@@ -79,11 +79,13 @@ namespace Volleyball.Game
         }
 
         /// <param name="mark">The colour of the circle under the player, or nothing for no circle.</param>
-        public void Update(Ball ball, Color? mark, float dt, Mood mood = Mood.Playing)
+        /// <param name="behind">How long ago the moment being drawn was, to fill in between the match's steps.</param>
+        public void Update(System.Numerics.Vector3 ball, Color? mark, float dt, Mood mood = Mood.Playing, float behind = 0)
         {
-            skeleton.Update(player, ball.Position, dt, mood);
+            skeleton.Update(player, ball, dt, mood, behind);
+            System.Numerics.Vector3 place = player.At(behind);
             Quaternion turn = Quaternion.AngleAxis(Turn, Vector3.up);
-            var middle = new Vector3(player.Position.X, 0, player.Position.Z);
+            var middle = new Vector3(place.X, 0, place.Z);
             for (int i = 0; i < bones.Length; i++)
             {
                 System.Numerics.Quaternion q = skeleton.Rotations[i];
@@ -91,7 +93,7 @@ namespace Volleyball.Game
             }
             marker.gameObject.SetActive(mark.HasValue);
             if (mark.HasValue) markerMaterial.color = mark.Value;
-            marker.position = new Vector3(player.Position.X, 0.012f, player.Position.Z);
+            marker.position = new Vector3(place.X, 0.012f, place.Z);
         }
 
         public bool Visible { set => body.SetActive(value); }

@@ -11,11 +11,11 @@ static class MoveTests
     static Match NewMatch(int seed, int defense = 75) => new Match(Enumerable.Range(0, 4).Select(_ => Sure(defense)).ToArray(), seed);
 
     // Plays a match and measures how often the blue players or the ball leave the picture during a rally.
-    static (float ball, float feet) OutOfPicture(int seed)
+    static (float ball, float feet) OutOfPicture(int seed, CameraAngle angle)
     {
         var match = new Match(new[] { 1, 0, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), seed, 21);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed)).ToArray();
-        var camera = new MatchCamera();
+        var camera = new MatchCamera { Angle = angle };
         float half = MathF.Tan(MatchCamera.FieldOfView * MathF.PI / 360);
         int ticks = 0, ball = 0, feet = 0;
         bool Seen(Vector3 point)
@@ -32,9 +32,29 @@ static class MoveTests
             if (match.Phase != Phase.Rally && match.Phase != Phase.Serving) continue;
             ticks++;
             if (!Seen(match.Ball.Position)) ball++;
-            if (match.Players.Any(p => p.Team == 0 && !Seen(p.Position))) feet++;
+            if (match.Players.Any(p => (p.Team == 0 || angle == CameraAngle.Side) && !Seen(p.Position))) feet++;
         }
         return (ball / (float)ticks, feet / (float)ticks);
+    }
+
+    // From the side, blue is on the left, and pushing the stick at the other team moves and aims that way for both people.
+    static void SideView(Action<bool, string> check)
+    {
+        var camera = new MatchCamera { Angle = CameraAngle.Side };
+        Vector3 ahead = Vector3.Normalize(camera.LookAt - camera.Position), right = Vector3.Cross(Vector3.UnitY, ahead);
+        bool sides = Vector3.Dot(new Vector3(0, 0, -5), right) < -4 && Vector3.Dot(new Vector3(0, 0, 5), right) > 4;
+        // Up on the stick must be away from the camera, and right must be to the right.
+        Vector2 up = camera.ToCourt(new Vector2(0, 1)), across = camera.ToCourt(new Vector2(1, 0));
+        bool turned = Vector3.Dot(new Vector3(up.X, 0, up.Y), ahead) > 0.8f && Vector3.Dot(new Vector3(across.X, 0, across.Y), right) > 0.8f;
+        var match = NewMatch(5);
+        var inputs = new PlayerInput[4];
+        HumanTeam blue = new HumanTeam(match, 0, 1), red = new HumanTeam(match, 1, 2);
+        blue.Apply(new PadState { Stick = camera.ToCourt(new Vector2(1, 0)) }, inputs);
+        red.Apply(new PadState { Stick = camera.ToCourt(new Vector2(-1, 0)) }, inputs);
+        bool fair = inputs[blue.Active.Id].Aim.Y > 0.9f && inputs[red.Active.Id].Aim.Y > 0.9f;
+        check(sides && turned && fair, "from the side, blue is on the left and the stick goes the way it's pushed");
+        check(MatchCamera.UsualFor(GameMode.Versus) == CameraAngle.Side && MatchCamera.UsualFor(GameMode.Solo) == CameraAngle.Behind
+            && MatchCamera.UsualFor(GameMode.Together) == CameraAngle.Behind, "playing against a friend starts with the side view");
     }
 
     // Drops a ball beside a standing player and reports whether they got it up.
@@ -99,9 +119,13 @@ static class MoveTests
 
     public static void Run(Action<bool, string> check)
     {
-        var lost = Enumerable.Range(1, 5).Select(OutOfPicture).ToArray();
+        foreach (CameraAngle angle in Enum.GetValues<CameraAngle>())
+        {
+        var lost = Enumerable.Range(1, 5).Select(i => OutOfPicture(i, angle)).ToArray();
         check(lost.Average(l => l.ball) < 0.02f && lost.Average(l => l.feet) < 0.01f,
-            $"the camera keeps the ball and your players in the picture (ball out {lost.Average(l => l.ball):P1}, players out {lost.Average(l => l.feet):P1})");
+            $"the camera {(angle == CameraAngle.Side ? "at the side" : "behind")} keeps the ball and the players in the picture (ball out {lost.Average(l => l.ball):P1}, players out {lost.Average(l => l.feet):P1})");
+        }
+        SideView(check);
         check(Digs(.7f, false, 75) && !Digs(1.5f, false, 75), "a standing pass reaches close balls only");
         check(Digs(1.5f, true, 75), "a dive reaches a ball that a standing pass can't");
         check(Digs(2f, true, 99) && !Digs(2f, true, 20), "the Defense rating sets how far a dive reaches");

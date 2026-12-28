@@ -6,7 +6,7 @@ namespace Volleyball.Core
     /// <summary>One person's controller, already turned into court directions.</summary>
     public struct PadState
     {
-        public Vector2 Stick;       // X is court right, Y is up the screen, which is toward team 1's side
+        public Vector2 Stick;       // X is court right, Y is toward team 1's side, whichever way the camera looks
         public bool PassPressed;
         public bool AttackHeld;
         public bool Soft;

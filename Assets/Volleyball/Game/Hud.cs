@@ -52,9 +52,9 @@ namespace Volleyball.Game
             // A short reminder at the start of a match, then the screen stays clear.
             float left = PauseHintSeconds - (Time.time - startedAt);
             if (left <= 0) return;
-            string help = device == Device.Keyboard ? "Esc: pause and controls"
-                : device == Device.Xbox ? "Menu button: pause and controls"
-                : device == Device.PlayStation ? "Options button: pause and controls" : "Pause button: pause and controls";
+            string help = device == Device.Keyboard ? "Esc: pause, controls and camera"
+                : device == Device.Xbox ? "Menu button: pause, controls and camera"
+                : device == Device.PlayStation ? "Options button: pause, controls and camera" : "Pause button: pause, controls and camera";
             hint.alignment = TextAnchor.MiddleRight;
             Shadowed(new Rect(Screen.width - 416 * unit, 14 * unit, 400 * unit, 26 * unit), help, hint, new Color(1, 1, 1, Mathf.Clamp01(left)));
             hint.alignment = TextAnchor.MiddleLeft;

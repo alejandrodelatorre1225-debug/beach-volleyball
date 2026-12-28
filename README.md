@@ -43,6 +43,7 @@ The pause screen shows these for whichever controller you're using.
 | Switch player | Q | LB | L1 | Switch |
 | Play one or both teammates | T | D-pad up | D-pad up | On the pause screen |
 | Pause | Esc | Menu | Options | Pause |
+| Camera from behind or from the side | On the pause screen | On the pause screen | On the pause screen | On the pause screen |
 | Full screen or a window | F11 | On the pause screen | On the pause screen | On the pause screen |
 
 ## How it's built
@@ -59,6 +60,8 @@ The pause screen shows these for whichever controller you're using.
 - **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
 - **Ball flight is solved, not guessed.** Each touch works out the exact launch speed that clears the net and lands on the target. Timing and ratings then add the error.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
+- **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
+- **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
 - **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
 

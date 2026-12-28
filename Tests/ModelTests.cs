@@ -60,12 +60,17 @@ static class ModelTests
         int touches = 0, standing = 0;
         bool broken = false;
         string lowestAt = "";
+        int hits = 0;
+        float off = 0, jump = 0;
+        var last = new Vector3[4, 2];
+        string jumpAt = "";
         match.Touched += e =>
         {
             if (e.Touch == Touch.Block) return;
             Skeleton body = bodies[e.Player.Id];
             reach += Math.Min(Vector3.Distance(body[Bone.HandR], match.Ball.Position), Vector3.Distance(body[Bone.HandL], match.Ball.Position));
             touches++;
+            if (e.Touch == Touch.Spike || e.Touch == Touch.Serve) (hits, off) = (hits + 1, off + Vector3.Distance(body[Bone.FingersR], match.Ball.Position));
         };
         var inputs = new PlayerInput[4];
         for (int tick = 0; tick < 120 * 120; tick++)
@@ -75,6 +80,10 @@ static class ModelTests
             {
                 Skeleton b = bodies[p.Id];
                 b.Update(p, match.Ball.Position, Match.TickSeconds);
+                // How suddenly the hitting hand changes speed, in metres per second from one step to the next.
+                Vector3 hand = b[Bone.HandR] - p.Position, speed = (hand - last[p.Id, 0]) / Match.TickSeconds;
+                if (tick > 2 && (speed - last[p.Id, 1]).Length() > jump && match.Phase != Phase.Serving) (jump, jumpAt) = ((speed - last[p.Id, 1]).Length(), p.Pose.ToString());
+                (last[p.Id, 0], last[p.Id, 1]) = (hand, speed);
                 foreach ((Bone from, Bone to) in limbs)
                     stretch = Math.Max(stretch, Math.Abs(Vector3.Distance(b[from], b[to]) - Vector3.Distance(models[p.Id].Rest[(int)from], models[p.Id].Rest[(int)to])));
                 broken |= b.Rotations.Any(q => float.IsNaN(q.X) || Math.Abs(q.Length() - 1) > 0.01f);
@@ -91,6 +100,9 @@ static class ModelTests
         check(lowest > -0.02f, $"no joint goes under the sand (lowest {lowest:0.00} m, {lowestAt})");
         check(planted / standing < 0.03f, $"feet stay on the sand when standing ({planted / standing * 100:0.0} cm off)");
         check(reach / touches < 0.75f, $"hands are near the ball when it is touched (average {reach / touches:0.00} m)");
+
+        check(off / hits < 0.33f, $"the hand meets the ball on hits and serves (average {off / hits * 100:0} cm from its middle)");
+        check(jump < 13, $"arms never jerk (biggest change in one step {jump:0.0} m/s, in {jumpAt})");
 
         // One player wins point after point. Each time looks different, and the arms never come apart.
         var winner = new Player(0, 0, Roster.Players[0].Stats);

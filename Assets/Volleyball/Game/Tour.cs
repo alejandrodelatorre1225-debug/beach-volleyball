@@ -31,6 +31,7 @@ namespace Volleyball.Game
             Directory.CreateDirectory(folder);
             var report = new StringBuilder();
             report.AppendLine($"{SystemInfo.graphicsDeviceName}, {Screen.width} x {Screen.height}");
+            QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             yield return new WaitForSeconds(3);
             yield return Measure("Title, with a match behind it", report);
@@ -142,7 +143,26 @@ namespace Volleyball.Game
 
             Pause();
             yield return Picture(folder, "pause");
+            SwitchCamera();
+            screen.Show(pause);
+            yield return Picture(folder, "pause-side");
             Resume();
+            for (int i = 0; i < 10; i++)
+            {
+                yield return Picture(folder, "side-" + i);
+                yield return new WaitForSeconds(1.3f);
+            }
+            yield return Measure("Match from the side", report);
+
+            // Two people against each other start with the side view.
+            StartMatch(new MatchSetup { Mode = GameMode.Versus, Points = 21 });
+            for (int i = 0; i < 4; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
+            report.AppendLine("Play against a friend opens with the camera at: " + matchCamera.Angle);
+            for (int i = 0; i < 4; i++)
+            {
+                yield return new WaitForSeconds(1.3f);
+                yield return Picture(folder, "versus-" + i);
+            }
 
             Time.captureFramerate = VideoRate;
             for (int i = 0; i < VideoRate * VideoSeconds; i++)

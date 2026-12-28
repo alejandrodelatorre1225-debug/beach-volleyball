@@ -230,7 +230,8 @@ namespace Volleyball.Core
         {
             float side = Court.Side(p.Team);
             float t;
-            float back = 0.15f;
+            // Behind the ball, so it comes down in front: far enough for the forearms, or over the forehead for a set.
+            float back = match.Touches[p.Team] == 0 ? 0.42f : 0.2f;
             if (match.Touches[p.Team] == 2)
             {
                 // Wait a short run-up behind the hit until it's time to go.

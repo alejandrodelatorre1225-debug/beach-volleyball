@@ -56,25 +56,47 @@ static class Poses
         Still("run 3", Pose.Ready, forward: 4, seconds: 0.84f);
         Still("pass", Pose.PassArmed);
         Still("set", Pose.SetArmed);
-        Still("load", Pose.AttackLoad);
-        Still("load in the air", Pose.AttackLoad, height: 0.6f, rising: 1);
+        Still("load", Pose.AttackLoad, timer: -0.55f);
+        Still("load in the air", Pose.AttackLoad, height: 0.6f, rising: 1, timer: -0.12f);
         Still("hit", Pose.Swing, height: 0.7f, timer: 0.05f);
         Still("after the hit", Pose.Swing, height: 0.5f, rising: -2, timer: 0.2f);
-        Still("serve", Pose.ServeLoad);
+        Still("serve", Pose.ServeLoad, timer: 0.8f);
         Still("block", Pose.Block, height: 0.6f, rising: 0.5f);
         Still("dive", Pose.Dive, forward: 3);
         for (int i = 0; i < Skeleton.Celebrations; i++) Still("happy " + i, Pose.Ready, Mood.Happy, 1.3f, first: i + Skeleton.Celebrations - 4);
         for (int i = 0; i < Skeleton.Letdowns; i++) Still("sad " + i, Pose.Ready, Mood.Sad, 1.5f, first: i + Skeleton.Letdowns - 1);
     }
 
+    /// <summary>Saves one hit, serve, pass or set from a real match as a row of stills, with the time from the touch in milliseconds.</summary>
+    public static void Strip(string path, string id, Touch kind, int from, int to, int step)
+    {
+        var match = new Match(new[] { Roster.Find(id).Stats }.Concat(Roster.Players.Take(3).Select(c => c.Stats)).ToArray(), 5);
+        var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
+        var p = match.Players[0];
+        var body = new Skeleton(p.Stats.HeightMeters, ModelTests.Load(id).Rest);
+        var inputs = new PlayerInput[4];
+        var frames = new System.Collections.Generic.List<string>();
+        int touched = -1, tick = 0;
+        match.Touched += e => { if (touched < 0 && e.Player == p && e.Touch == kind && tick > 600) touched = tick; };
+        for (; touched < 0 || tick < touched + to * 0.12f + 2; tick++)
+        {
+            for (int i = 0; i < 4; i++) inputs[i] = ai[i].Think();
+            match.Step(inputs);
+            body.Update(p, match.Ball.Position, Match.TickSeconds);
+            var ball = match.Ball.Position - new System.Numerics.Vector3(p.Position.X, 0, p.Position.Z);
+            frames.Add(string.Join("|", body.Positions.Zip(body.Rotations, (j, q) => $"{j.X - p.Position.X},{j.Y},{j.Z - p.Position.Z},{q.X},{q.Y},{q.Z},{q.W}")) + $";{ball.X},{ball.Y},{ball.Z}");
+        }
+        File.WriteAllLines(path, Enumerable.Range(0, (to - from) / step + 1).Select(i => from + i * step).Select(ms => $"{ms} ms;" + frames[touched + (int)System.MathF.Round(ms * 0.12f)]));
+    }
+
     /// <summary>Saves a stretch of a match, 24 times a second: the ball, then every bone of all four players.</summary>
-    public static void Film(string path, int seconds)
+    public static void Film(string path, int seconds, CameraAngle angle)
     {
         var match = new Match(new[] { 1, 0, 2, 4 }.Select(i => Roster.Players[i].Stats).ToArray(), 12, 21);
         var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + 3) { Skill = 0.9f }).ToArray();
         var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters, ModelTests.Load(p.Stats.Name).Rest)).ToArray();
         var inputs = new PlayerInput[4];
-        var camera = new MatchCamera();
+        var camera = new MatchCamera { Angle = angle };
         using var file = new StreamWriter(path);
         for (int tick = 0; tick < 120 * seconds; tick++)
         {

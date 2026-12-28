@@ -49,7 +49,7 @@ namespace Volleyball.Screens
                 {
                     new ControlRow("Pass or set", "Press in the green", "[J]", "[A]", "[Cross]", "[Pass]"),
                     new ControlRow("Quick set", "Low and fast", "[Shift] + [J]", "[RB] + [A]", "[R1] + [Cross]", "[Quick set]"),
-                    new ControlRow("Shoot set", "Quick set while aiming left or right", "[Shift] + [J]", "[RB] + [A]", "[R1] + [Cross]", "[Quick set]"),
+                    new ControlRow("Shoot set", "Quick set while aiming at a sideline", "[Shift] + [J]", "[RB] + [A]", "[R1] + [Cross]", "[Quick set]"),
                 }
             },
             new ControlGroup
@@ -59,7 +59,7 @@ namespace Volleyball.Screens
                 {
                     new ControlRow("Serve or hard hit", "Release in the green", "Hold [K]", "Hold [X]", "Hold [Square]", "Hold [Hit]"),
                     new ControlRow("Roll shot", "Over the block and deep", "Hold [L]", "Hold [B]", "Hold [Circle]", "Hold [Soft]"),
-                    new ControlRow("Cut shot", "Roll shot while aiming left or right", "Hold [L]", "Hold [B]", "Hold [Circle]", "Hold [Soft]"),
+                    new ControlRow("Cut shot", "Roll shot while aiming at a sideline", "Hold [L]", "Hold [B]", "Hold [Circle]", "Hold [Soft]"),
                     new ControlRow("Poke", "Short, and needs no timing", "Tap [L]", "Tap [B]", "Tap [Circle]", "Tap [Soft]"),
                 }
             },

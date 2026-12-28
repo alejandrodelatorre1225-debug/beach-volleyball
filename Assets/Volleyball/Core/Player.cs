@@ -19,7 +19,7 @@ namespace Volleyball.Core
         public HitKind Hit;
     }
 
-    public enum Pose { Ready, PassArmed, SetArmed, AttackLoad, Swing, Block, Dive, ServeLoad }
+    public enum Pose { Ready, PassArmed, SetArmed, AttackLoad, Swing, Block, Dive, ServeReady, ServeLoad, Serve }
 
     public class Player
     {
@@ -32,7 +32,13 @@ namespace Volleyball.Core
         public float VerticalSpeed;
         public Pose Pose;
         public float Recovery;            // seconds before this player can act or run again
+        /// <summary>Seconds in this pose. In a hit or a serve it counts from the moment the ball is touched, so it's negative before that.</summary>
         public float PoseTimer;
+        /// <summary>How long before the hit this player leaves the sand.</summary>
+        public float JumpSeconds { get; internal set; }
+        /// <summary>From 0 to 1 as a ball that this player should pass or set comes close.</summary>
+        public float Expecting { get; internal set; }
+        public bool ExpectingSet { get; internal set; }
 
         internal bool PassArmed;
         internal float PassPressTime;
@@ -44,9 +50,11 @@ namespace Volleyball.Core
         internal float DiveTime;
         internal bool WasAttackHeld;
         internal bool BlockUsed;
+        internal Vector3 PositionBefore;
 
         public bool Airborne => Position.Y > 0.001f || VerticalSpeed > 0;
         public bool IsLoadingAttack => AttackLoading;
+        public bool IsWaitingToPass => PassArmed;
         /// <summary>True while sliding through a dive, when the player can still dig the ball.</summary>
         public bool IsDiving => DiveTime > 0;
 
@@ -56,6 +64,9 @@ namespace Volleyball.Core
             Team = team;
             Stats = stats;
         }
+
+        /// <summary>Where the player was a moment ago, up to one step of the match.</summary>
+        public Vector3 At(float secondsAgo) => Match.Between(PositionBefore, Position, secondsAgo);
 
         internal void ClearActions()
         {
