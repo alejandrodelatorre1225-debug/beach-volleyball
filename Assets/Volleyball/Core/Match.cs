@@ -476,7 +476,7 @@ namespace Volleyball.Core
         /// <summary>Teammates can't stand inside each other. Whoever is busy with the ball keeps their line and the other gives way.</summary>
         void KeepApart(Player a, Player b, float dt)
         {
-            Vector2 between = new Vector2(b.Position.X - a.Position.X, b.Position.Z - a.Position.Z);
+            Vector2 between = Player.Between(a, b);
             float distance = between.Length();
             if (distance >= BodyWidth) return;
             between = distance > 0.01f ? between / distance : Vector2.UnitX;
@@ -489,9 +489,9 @@ namespace Volleyball.Core
             Shift(b, between, push * (1 - share));
         }
 
-        /// <summary>How much a player's line matters: a lot in the air, in a dive or about to play the ball.</summary>
+        /// <summary>How much a player's line matters: a lot in the air, in a dive or about to play the ball. Someone lying down can't move at all.</summary>
         float Busy(Player p) =>
-            p.Airborne || p.DiveTime > 0 || p.AttackLoading || p.PassArmed || p.Receive.Active ? 20 : p.Recovery > 0 ? 4 : 1;
+            p.Lying ? 60 : p.Airborne || p.AttackLoading || p.PassArmed || p.Receive.Active ? 20 : p.Recovery > 0 ? 4 : 1;
 
         void Shift(Player p, Vector2 way, float by)
         {
@@ -583,7 +583,8 @@ namespace Volleyball.Core
             }
             if (direction.Length() < 0.05f) direction = new Vector2(0, -Court.Side(p.Team));
             p.ClearActions();
-            p.Velocity = Vector2.Normalize(direction) * (p.Stats.DiveDistance / DiveSeconds);
+            p.DiveWay = Vector2.Normalize(direction);
+            p.Velocity = p.DiveWay * (p.Stats.DiveDistance / DiveSeconds);
             p.DiveTime = DiveSeconds;
             p.Recovery = DiveSeconds + 0.6f;
             p.Pose = Pose.Dive;

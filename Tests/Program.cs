@@ -32,7 +32,7 @@ static class Program
         /// <summary>Share of rally time that teammates stand inside each other, and the closest they get.</summary>
         public double Overlap, Closest = 99;
         /// <summary>How often both teammates were diving at once.</summary>
-        public int TwoDives;
+        public int TwoDives, OverDiver;
         public double Average => Rallies.Average();
     }
 
@@ -84,10 +84,11 @@ static class Program
                 for (int team = 0; team < 2; team++)
                 {
                     Player one = match.TeamPlayer(team, 0), two = match.TeamPlayer(team, 1);
-                    float x = one.Position.X - two.Position.X, z = one.Position.Z - two.Position.Z;
-                    double apart = Math.Sqrt(x * x + z * z);
+                    double apart = Player.Between(one, two).Length();
+                    if ((one.Lying || two.Lying) && apart < .5) result.OverDiver++;
                     rally++;
-                    result.Closest = Math.Min(result.Closest, apart);
+                    // A dive that starts beside a teammate is close for a moment. That has its own check.
+                    if (!one.Lying && !two.Lying) result.Closest = Math.Min(result.Closest, apart);
                     if (apart < .6) inside++;
                     if (one.IsDiving && two.IsDiving) result.TwoDives++;
                 }
@@ -225,6 +226,7 @@ static class Program
         Check(new[] { "Dive", "Quick set", "Shoot set", "Cut shot", "Poke", "Roll shot" }.All(m => r.Used.GetValueOrDefault(m) > 50), "computer players use every move");
         Console.WriteLine($"   teammates inside each other {r.Overlap:P2} of the time, closest {r.Closest:0.00} m");
         Check(r.Overlap < .001 && r.Closest > .45, "teammates give each other room");
+        Check(r.OverDiver < 60, $"nobody stands over a teammate who is lying down ({r.OverDiver / 120f:0.00} seconds in 1500 points)");
         Check(r.TwoDives < 30, $"teammates don't dive for the same ball ({r.TwoDives / 120f:0.00} seconds of both diving)");
         Check(!r.Broken, "no double touches, no fourth touches, no stuck rallies");
         Check(r.Average > 5 && r.Average < 25, "rallies are a playable length");

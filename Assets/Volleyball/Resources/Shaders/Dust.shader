@@ -1,6 +1,10 @@
 // Soft round dots, for sand in the air.
 Shader "Volleyball/Dust"
 {
+    Properties
+    {
+        _Hard("How sharp the edge is", Float) = 1
+    }
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" }
@@ -17,6 +21,10 @@ Shader "Volleyball/Dust"
             #pragma vertex Vertex
             #pragma fragment Fragment
             #include "PlaceShared.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _Hard;
+            CBUFFER_END
 
             struct Corner
             {
@@ -44,7 +52,7 @@ Shader "Volleyball/Dust"
             half4 Fragment(Spot input) : SV_Target
             {
                 half inside = saturate(1 - dot(input.uv, input.uv));
-                return half4(input.color.rgb, input.color.a * inside * inside);
+                return half4(input.color.rgb, input.color.a * saturate(inside * inside * _Hard));
             }
             ENDHLSL
         }

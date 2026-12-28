@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 
 namespace Volleyball.Core
@@ -85,6 +86,23 @@ namespace Volleyball.Core
         public bool IsLoadingAttack => AttackLoading;
         /// <summary>True while sliding through a dive, when the player can still dig the ball.</summary>
         public bool IsDiving => DiveTime > 0;
+        /// <summary>The way the last dive went. The player lies along it until they get up.</summary>
+        public Vector2 DiveWay { get; internal set; } = Vector2.UnitY;
+        public bool Lying => Pose == Pose.Dive;
+
+        /// <summary>The part of this player's body that is nearest to a spot on the sand. Someone lying down reaches from their feet to their head.</summary>
+        public Vector2 Nearest(Vector2 spot)
+        {
+            var middle = new Vector2(Position.X, Position.Z);
+            return Lying ? middle + DiveWay * Math.Clamp(Vector2.Dot(spot - middle, DiveWay), -0.6f, 1.0f) : middle;
+        }
+
+        /// <summary>How far apart two players' bodies are, and the way from the first to the second.</summary>
+        public static Vector2 Between(Player a, Player b)
+        {
+            Vector2 middle = new Vector2(b.Position.X, b.Position.Z), near = a.Nearest(middle);
+            return b.Nearest(near) - near;
+        }
 
         public Player(int id, int team, PlayerStats stats)
         {

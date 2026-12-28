@@ -83,7 +83,7 @@ namespace Volleyball.Core
         {
             const float room = 1.4f;
             Player mate = match.Teammate(me);
-            Vector2 here = new Vector2(me.Position.X, me.Position.Z), there = new Vector2(mate.Position.X, mate.Position.Z);
+            Vector2 here = new Vector2(me.Position.X, me.Position.Z), there = mate.Nearest(here);
             // Where the teammate is about to play the ball also needs to stay free.
             if (match.BallComingTo(me.Team) && ShouldPlayBall(mate)) spot = Clear(spot, InterceptSpot(mate), room);
             Vector2 to = Clear(spot, there, room) - here;

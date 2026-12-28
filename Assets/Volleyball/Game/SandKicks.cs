@@ -49,6 +49,8 @@ namespace Volleyball.Game
             color.color = fade;
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.sharedMaterial = Materials.Own("Dust");
+            // Grains are solid lumps, and puffs are soft.
+            renderer.sharedMaterial.SetFloat("_Hard", grow > 1 ? 1.4f : 5);
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             return system;
@@ -65,7 +67,7 @@ namespace Volleyball.Game
                 bool up = p.Airborne;
                 if (f.Up && !up) Kick(at, way * 0.25f, 30, 1.9f, 0.6f);        // landing
                 if (!f.Up && up) Kick(at, -way * 0.2f, 14, 1.5f, 0.4f);         // taking off
-                if (p.IsDiving != f.Diving) Kick(at + way.normalized * (f.Diving ? 0.7f : 0), way * 0.4f, f.Diving ? 60 : 20, 2.3f, 0.9f);
+                if (p.IsDiving != f.Diving) Kick(at + way.normalized * (f.Diving ? 0.7f : 0), way * 0.4f, f.Diving ? 80 : 24, 2.8f, 0.9f);
                 float moved = System.Numerics.Vector3.Distance(p.Position, f.Last);
                 f.Walked = up || moved > 1 ? 0 : f.Walked + moved;
                 if (f.Walked > 0.85f && way.magnitude > 1.6f)
@@ -90,10 +92,10 @@ namespace Volleyball.Game
                 Vector2 side = Random.insideUnitCircle;
                 bit.position = at + new Vector3(side.x, 0, side.y) * 0.12f;
                 bit.velocity = way + new Vector3(side.x * 1.1f, Random.Range(0.35f, 1f) * up, side.y * 1.1f);
-                bit.startLifetime = Random.Range(0.25f, 0.55f);
-                bit.startSize = Random.Range(0.035f, 0.085f);
+                bit.startLifetime = Random.Range(0.35f, 0.70f);
+                bit.startSize = Random.Range(0.03f, 0.10f);
                 // Grains look dark against the lit sand, with a few that catch the sun.
-                bit.startColor = Color * (i % 3 == 0 ? 1.08f : Random.Range(0.48f, 0.72f)) + new Color(0, 0, 0, 1);
+                bit.startColor = Color * (i % 3 == 0 ? 1.05f : Random.Range(0.42f, 0.68f)) + new Color(0, 0, 0, 1);
                 grains.Emit(bit, 1);
             }
             for (int i = 0; i < count / 4; i++)
@@ -103,8 +105,9 @@ namespace Volleyball.Game
                 bit.velocity = way * 0.5f + new Vector3(side.x, Random.Range(0.2f, 0.6f), side.y) * 0.6f;
                 bit.startLifetime = Random.Range(0.45f, 0.9f);
                 bit.startSize = dust * Random.Range(0.7f, 1.2f);
-                Color color = Color;
-                color.a = 0.42f;
+                // A cloud of sand is in its own shade, so it's darker than the ground behind it.
+                Color color = Color * 0.80f;
+                color.a = 0.50f;
                 bit.startColor = color;
                 puffs.Emit(bit, 1);
             }

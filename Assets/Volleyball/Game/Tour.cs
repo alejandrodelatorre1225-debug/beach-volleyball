@@ -233,8 +233,11 @@ namespace Volleyball.Game
                 // Catch the sand in the air during a dive.
                 float until = Time.time + 25;
                 while (Time.time < until && !Array.Exists(match.Players, p => p.IsDiving)) yield return null;
-                yield return new WaitForSeconds(0.25f);
-                yield return Picture(folder, name + "-dive");
+                for (int i = 0; i < 4; i++)
+                {
+                    yield return new WaitForSeconds(0.12f);
+                    yield return Picture(folder, $"{name}-dive-{i}");
+                }
                 Vector3[] spots = { new Vector3(4, 1.7f, -6), new Vector3(-6, 2, 4), new Vector3(9, 1.6f, -9), new Vector3(0, 1.7f, -7) };
                 Vector3[] looks = { new Vector3(-12, 2.2f, 10), new Vector3(4, 2.5f, 30), new Vector3(20, 3, -20), new Vector3(0, 1.8f, 10) };
                 for (int i = 0; i < spots.Length; i++)

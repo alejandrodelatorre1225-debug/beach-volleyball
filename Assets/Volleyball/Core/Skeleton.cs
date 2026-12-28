@@ -122,7 +122,7 @@ namespace Volleyball.Core
             bool faceNet = p.Pose == Pose.AttackLoad || p.Pose == Pose.Swing || p.Pose == Pose.Block
                 || p.Pose == Pose.ServeReady || p.Pose == Pose.ServeLoad || p.Pose == Pose.Serve;
             if (faceNet || want.Length() < 0.5f) want = new Vector2(0, net);
-            if (p.Pose == Pose.Dive && p.Velocity.Length() > 0.5f) want = p.Velocity;
+            if (p.Lying) want = p.DiveWay;     // and stays that way until they get up
             if (IsReceiving(p)) want = p.Receive.Facing;
             float wantYaw = MathF.Atan2(want.X, want.Y);
             if (!faced || p.Pose == Pose.ServeReady) yaw = MathF.Atan2(0, net);
