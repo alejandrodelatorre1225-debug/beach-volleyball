@@ -193,6 +193,9 @@ namespace Volleyball.Game
             Application.Quit();
         }
 
+        /// <summary>A player the tour is telling to dive, or -1.</summary>
+        int tourDive = -1;
+
         /// <summary>Every court from both cameras, in the menu, and from a few spots nobody sees in a match.</summary>
         IEnumerator Places(string folder, StringBuilder report)
         {
@@ -232,7 +235,12 @@ namespace Volleyball.Game
                 }
                 // Catch the sand in the air during a dive.
                 float until = Time.time + 25;
-                while (Time.time < until && !Array.Exists(match.Players, p => p.IsDiving)) yield return null;
+                while (Time.time < until && match.Phase != Phase.Rally) yield return null;
+                yield return new WaitForSeconds(1);
+                until = Time.time + 5;
+                tourDive = 1;
+                while (Time.time < until && !match.Players[1].IsDiving) yield return null;
+                tourDive = -1;
                 for (int i = 0; i < 4; i++)
                 {
                     yield return new WaitForSeconds(0.12f);

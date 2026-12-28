@@ -269,6 +269,7 @@ namespace Volleyball.Game
                 owedTime -= Match.TickSeconds;
                 for (int i = 0; i < people.Count; i++) people[i].Team.Apply(pads[i], inputs);
                 foreach (ComputerPlayer computer in computers) inputs[computer.Player.Id] = computer.Think();
+                if (tourDive >= 0) inputs[tourDive].DivePressed = true;
                 match.Step(inputs);
                 controllers.ClearPresses();
                 for (int i = 0; i < people.Count; i++)

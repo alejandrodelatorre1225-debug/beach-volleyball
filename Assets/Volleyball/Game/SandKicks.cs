@@ -75,8 +75,8 @@ namespace Volleyball.Game
                 Vector3 at = p.Position.ToUnity(), way = new Vector3(p.Velocity.X, 0, p.Velocity.Y);
                 at.y = 0.02f;
                 bool up = p.Airborne;
-                if (f.Up && !up) Kick(at, way * 0.25f, 30, 1.9f, 0.6f);        // landing
-                if (!f.Up && up) Kick(at, -way * 0.2f, 14, 1.5f, 0.4f);         // taking off
+                if (f.Up && !up) Kick(at, way * 0.25f, 45, 2.3f, 0.75f);        // landing
+                if (!f.Up && up) Kick(at, -way * 0.2f, 24, 1.8f, 0.55f);         // taking off
                 if (p.IsDiving && !f.Diving) Kick(at, -way * 0.12f, 22, 2.0f, 0.55f);      // pushing off
                 if (p.IsDiving)
                 {
@@ -93,14 +93,14 @@ namespace Volleyball.Game
                 if (f.Walked > 0.85f && way.magnitude > 1.6f)
                 {
                     f.Walked = 0;
-                    Kick(at, -way * 0.22f, 7, 1.2f, 0.26f);
+                    Kick(at, -way * 0.22f, 9, 1.4f, 0.34f);
                 }
                 f.Up = up;
                 f.Diving = p.IsDiving;
                 f.Last = p.Position;
             }
             bool down = match.Ball.Position.Y < Ball.Radius + 0.05f;
-            if (down && !ballDown) Kick(match.Ball.Position.ToUnity(), match.Ball.Velocity.ToUnity() * 0.06f, 30, 2.0f, 0.5f);
+            if (down && !ballDown) Kick(match.Ball.Position.ToUnity(), match.Ball.Velocity.ToUnity() * 0.06f, 40, 2.4f, 0.7f);
             ballDown = down;
         }
 
