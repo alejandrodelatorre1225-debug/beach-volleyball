@@ -555,8 +555,15 @@ namespace Volleyball.Game
             view.fieldOfView = MatchCamera.FieldOfView;
             view.farClipPlane = 700;
             view.clearFlags = CameraClearFlags.Skybox;
-            // Film-like colours and a soft glow, set in Assets/Settings/SampleSceneProfile.
+            // Film-like highlights and a soft glow, set in Assets/Settings/SampleSceneProfile. This adds the sunshine back.
             view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+            var grade = new GameObject("Colours").AddComponent<Volume>();
+            grade.transform.SetParent(transform, false);
+            grade.priority = 1;
+            var colors = grade.profile.Add<ColorAdjustments>();
+            colors.postExposure.Override(0.3f);
+            colors.contrast.Override(8);
+            colors.saturation.Override(16);
             cameraObject.AddComponent<AudioListener>();
         }
 

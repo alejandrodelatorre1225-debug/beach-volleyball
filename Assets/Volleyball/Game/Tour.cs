@@ -87,7 +87,10 @@ namespace Volleyball.Game
             }
 
             // The same player from the back, then every celebration.
+            screen.Show(menu);
+            yield return new WaitForSeconds(0.3f);
             shownTurn = 150;
+            yield return null;
             yield return Picture(folder, "turned");
             shownTurn = 0;
             for (int i = 0; i < Skeleton.Celebrations; i++)

@@ -361,8 +361,8 @@ namespace Volleyball.Screens
         {
             string text = confirm == null ? "" : $"{Look.ConfirmName(Device)} {confirm}";
             if (back != null) text += (text == "" ? "" : ", ") + $"{Look.BackName(Device)} {back}";
+            if (turn && Device != Device.Phone) text += $", {Look.TurnName(Device)} to turn";
             surface.Text(text, x, y, 700, 34, 24, false, Align.Left, Look.Soft);
-            if (turn && Device != Device.Phone) surface.Text(Look.TurnName(Device) + " to turn the player", x, y + 34, 700, 34, 24, false, Align.Left, Look.Soft);
         }
 
         void DrawJoin(ISurface surface)

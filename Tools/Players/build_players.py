@@ -509,13 +509,13 @@ def make_hair(body, look, scale):
         pieces.append(('cap', loose(dome, tris, 'Head', m)))
 
         face = -1 if look['cap'] == 'back' else 1
-        a = np.linspace(-0.92, 0.92, 15)
+        a = np.linspace(-1.12, 1.12, 15)
         start = rim(a if face > 0 else np.pi - a, -0.004)
-        reach = 0.082 * np.cos(a / 0.92 * np.pi / 2 * 0.995) ** 0.5
+        reach = 0.090 * np.cos(a / 1.12 * np.pi / 2 * 0.995) ** 0.8
         rows = []
         for lift in (0.004, -0.001):
             for r in np.linspace(0, 1, 5):
-                rows.append(start + np.stack([0 * a, lift + 0.004 - 0.016 * r * r - 0.016 * r * np.sin(a) ** 2, face * reach * r], 1))
+                rows.append(start + np.stack([0 * a, lift + 0.004 - (0.016 * r * r + 0.018 * r * np.sin(a) ** 2) * (reach / 0.090), face * reach * r], 1))
         brim = np.concatenate(rows)
         tris = grid(5, 15)
         q = brim[np.array(tris)]
@@ -528,7 +528,10 @@ def make_hair(body, look, scale):
         q = brim[np.array(edge)]
         if np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 2].sum() * face < 0:
             edge = [i[::-1] for i in edge]
-        pieces.append(('cap', loose(brim, under + edge + tris, 'Head', m)))
+        # Apart, so the underside can be in shade while the top is in the sun.
+        for side in (tris, under + edge):
+            used, ids = np.unique(np.array(side), return_inverse=True)
+            pieces.append(('cap', loose(brim[used], ids.reshape(-1, 3), 'Head', m)))
     return pieces
 
 
@@ -1003,9 +1006,9 @@ def build(base, look, folder):
         elif kind == 'hair':
             x = lay_around(x, head_middle, (0.505, 0.005 + 0.12 * (x.base[0, 0] < -90), 0.745, 0.12 + 0.12 * (x.base[0, 0] < -90)), polar=x.p[:, 1].mean())
         elif kind == 'cap':
-            # The crown comes first, then the brim. Each has its own area, or the brim's shade would show on the crown.
-            j = any(k == 'cap' for k, _ in final)
-            x = lay_around(x, head_middle, (0.755 + 0.12 * j, 0.005, 0.87 + 0.12 * j, 0.12), polar=x.p[:, 1].mean() - 0.03)
+            # The crown comes first, then the top and the underside of the brim. Each has its own area, or their shade would mix.
+            box = [(0.755, 0.005, 0.87, 0.12), (0.875, 0.005, 0.99, 0.06), (0.875, 0.065, 0.99, 0.12)][sum(k == 'cap' for k, _ in final)]
+            x = lay_around(x, head_middle, box, polar=x.p[:, 1].mean() - 0.03)
         elif kind == 'band':
             j = x.base[0, 0] < -90
             x = lay_around(x, head_middle, (0.755 + 0.06 * j, 0.13, 0.80 + 0.06 * j, 0.245))

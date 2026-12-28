@@ -67,7 +67,7 @@ namespace Volleyball.Screens
         public static string WindowLabel(bool fullScreen) => fullScreen ? "Full screen: on" : "Full screen: off";
         public static string ConfirmName(Device device) =>
             device == Device.Keyboard ? "Enter" : device == Device.Xbox ? "A" : device == Device.PlayStation ? "Cross" : "Pass";
-        public static string TurnName(Device device) => device == Device.Keyboard ? "Q or E" : "Right stick";
+        public static string TurnName(Device device) => device == Device.Keyboard ? "Q or E" : "right stick";
         public static string BackName(Device device) =>
             device == Device.Keyboard ? "Esc" : device == Device.Xbox ? "B" : device == Device.PlayStation ? "Circle" : "Soft";
     }

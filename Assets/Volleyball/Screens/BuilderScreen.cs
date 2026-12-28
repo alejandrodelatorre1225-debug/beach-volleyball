@@ -304,7 +304,7 @@ namespace Volleyball.Screens
                 : tab == 0 && row > 0 ? "Hold left or right to go faster" : "Left or right to change";
             surface.Text(help, X, below, Width, 34, 24, false, Align.Left, Look.Soft);
             surface.Text($"{Look.BackName(Device)} saves and goes back", X, below + 34, Width, 34, 24, false, Align.Left, Look.Soft);
-            if (Device != Device.Phone) surface.Text(Look.TurnName(Device) + " to turn the player", X, below + 68, Width, 34, 24, false, Align.Left, Look.Soft);
+            if (Device != Device.Phone) surface.Text((Device == Device.Keyboard ? "Q or E turns the player" : "The right stick turns the player"), X, below + 68, Width, 34, 24, false, Align.Left, Look.Soft);
             DrawCard(surface);
         }
 
