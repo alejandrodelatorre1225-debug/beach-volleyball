@@ -191,6 +191,8 @@ namespace Volleyball.Core
         /// <summary>True when running won't get there but a dive will.</summary>
         bool NeedsDive()
         {
+            // One dive is enough. Two would land on top of each other.
+            if (match.Teammate(me).IsDiving) return false;
             float floor = match.Ball.TimeToFallTo(0.4f);
             if (float.IsNaN(floor) || floor <= 0.05f || floor > 0.38f) return false;
             Vector3 at = match.Ball.At(floor);

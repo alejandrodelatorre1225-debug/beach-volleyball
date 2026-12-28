@@ -59,6 +59,8 @@ namespace Volleyball.Places
         public Vector3 Above, Around, Below;
         /// <summary>The color of the air far away, and of the sky that water mirrors when you look down into it.</summary>
         public Vector3 Fog, High = new Vector3(0.05f, 0.20f, 0.55f);
+        /// <summary>What water mirrors when you look across it. Left out, it mirrors the air far away.</summary>
+        public Vector3? Mirror;
         /// <summary>How hard the wind blows. 1 is a sea breeze.</summary>
         public float Wind = 1;
         public float FogFrom = 60, FogTo = 420;
@@ -81,7 +83,7 @@ namespace Volleyball.Places
     /// <summary>Collects shapes that share a surface and stand near each other, so the graphics card gets a few big ones instead of thousands of small ones.</summary>
     public class Builder
     {
-        const float Block = 36;
+        const float Block = 46, ShadowReach = 34;
         readonly Dictionary<(Paint, bool, int, int), Piece> pieces = new Dictionary<(Paint, bool, int, int), Piece>();
         public readonly Random Random;
 
@@ -91,6 +93,8 @@ namespace Volleyball.Places
 
         public MeshData At(Paint paint, Vector3 spot, bool shadow = true)
         {
+            // Shadows too far away to notice would only cost time.
+            shadow &= spot.X * spot.X + spot.Z * spot.Z < ShadowReach * ShadowReach;
             var key = (paint, shadow, (int)MathF.Floor(spot.X / Block + 0.5f), (int)MathF.Floor(spot.Z / Block + 0.5f));
             if (!pieces.TryGetValue(key, out Piece piece))
                 pieces[key] = piece = new Piece { Name = paint.Picture ?? "plain", Paint = paint, Shape = new MeshData(), Shadow = shadow };

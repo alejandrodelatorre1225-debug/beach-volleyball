@@ -288,7 +288,7 @@ namespace Volleyball.Game
             material.SetTexture("_Ripples", Picture("ripples"));
             material.SetTexture("_Foam", Picture("foam"));
             material.SetVector("_Area", new Vector4(water.From.X, water.From.Y, water.Width, 0));
-            material.SetVector("_Horizon", Of(look.Fog).linear);
+            material.SetVector("_Horizon", Of(look.Mirror ?? look.Fog).linear);
             material.SetVector("_High", Of(look.High).linear);
             material.SetFloat("_Waves", water.Waves);
             material.SetFloat("_Shore", water.Shore);

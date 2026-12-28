@@ -22,7 +22,7 @@ namespace Volleyball.Places
             Blocks = new Paint { Picture = "pavers", Bumps = 1.2f, Tint = new Vector3(0.92f, 0.95f, 0.76f) },
             Canopy = new Paint { Picture = "treetops", Bumps = 1 },
             Falls = new Paint { Picture = "waterfall", Flow = 0.55f, Tint = new Vector3(1.1f) },
-            Light = new Paint { Picture = "shaft", Flow = 0.0001f, Solid = 0.30f, Tint = new Vector3(0.95f, 0.90f, 0.62f) },
+            Light = new Paint { Picture = "shaft", Flow = 0.0001f, Solid = 0.22f, Tint = new Vector3(0.95f, 0.90f, 0.62f) },
             Spray = new Paint { Picture = "shaft", Flow = 0.0001f, Solid = 0.30f, Tint = new Vector3(0.75f, 0.80f, 0.80f) },
             Flame = new Paint { Cut = true, Wind = 0.35f, Glow = 0 },
             Orchid = new Paint { Cut = true, Glow = 0.4f, Wind = 0.03f };
@@ -34,8 +34,8 @@ namespace Volleyball.Places
                 Sky = "sky_jungle",
                 Sun = Vector3.Normalize(new Vector3(0.30f, 0.80f, -0.36f)), SunColor = new Vector3(1f, 0.95f, 0.78f), SunPower = 1.85f,
                 Above = new Vector3(0.62f, 0.70f, 0.72f), Around = new Vector3(0.56f, 0.63f, 0.54f), Below = new Vector3(0.38f, 0.38f, 0.26f),
-                Fog = new Vector3(0.66f, 0.80f, 0.72f), High = new Vector3(0.12f, 0.30f, 0.24f), FogFrom = 24, FogTo = 170, Wind = 0.45f, Saturation = 22, Contrast = 8, Dust = new Vector3(0.82f, 0.73f, 0.56f),
-                Lines = new Vector3(0.93f, 0.93f, 0.88f), Tape = new Vector3(0.96f, 0.78f, 0.16f), Posts = new Vector3(0.42f, 0.29f, 0.17f)
+                Fog = new Vector3(0.66f, 0.80f, 0.72f), High = new Vector3(0.12f, 0.30f, 0.24f), Mirror = new Vector3(0.30f, 0.50f, 0.42f), FogFrom = 24, FogTo = 170, Wind = 0.45f, Saturation = 22, Contrast = 8, Dust = new Vector3(0.82f, 0.73f, 0.56f),
+                Lines = new Vector3(0.78f, 0.17f, 0.08f), Tape = new Vector3(0.96f, 0.78f, 0.16f), Posts = new Vector3(0.42f, 0.29f, 0.17f)
             };
             var b = new Builder(21);
             Ground(place);
@@ -422,6 +422,12 @@ namespace Volleyball.Places
                 float size = b.Range(4.2f, 6.4f), high = 4 + ring * 6.5f + b.Range(-1.5f, 2.5f);
                 Plants.Crown(b, b.At(Plants.JungleLeaves, new Vector3(x, 0, z), false), new Vector3(x, high, z), new Vector3(size, size * 1.1f, size), 34, size * 0.75f, Gray(b.Range(0.8f, 1.05f)), 0.38f);
                 if (ring == 1 && i % 2 == 0) Tube(b.At(Plants.JungleBark, new Vector3(x, 0, z), false), new Vector3(x * 0.93f, 0, z * 0.93f), new Vector3(x * 0.93f, high + 2, z * 0.93f), 0.5f, 8, 3.4f, Gray(0.8f));
+            }
+            // Close the gap where the stream leaves.
+            for (int i = 0; i < 12; i++)
+            {
+                var at = new Vector3(b.Range(33, 41), b.Range(1, 9), b.Range(15, 34));
+                Plants.Crown(b, b.At(Plants.JungleLeaves, at, false), at, new Vector3(4, 4.4f, 4), 34, 3.2f, Gray(b.Range(0.8f, 1)), 0.38f);
             }
             // The forest on top of the cliff.
             for (int i = 0; i < 44; i++)

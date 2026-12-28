@@ -418,7 +418,7 @@ namespace Volleyball.Places
                 Ball(b.At(Plastic, cart), cart + new Vector3((i % 2 - 0.5f) * 0.25f, 0.46f + i / 8 * 0.20f, (i / 2 % 4 - 1.5f) * 0.23f), new Vector3(0.105f), 7, 1, i % 3 == 0 ? new Vector3(0.97f) : i % 3 == 1 ? new Vector3(1f, 0.84f, 0.18f) : Navy * 1.5f, 0, 0, 0, false);
             Bag(b, new Vector3(-11.6f, Lawn, -1.9f), 0.3f, Navy);
             Bag(b, new Vector3(-11.8f, Lawn, 2.1f), -0.5f, new Vector3(0.72f, 0.16f, 0.14f));
-            Bag(b, new Vector3(-11.5f, Lawn, -11.2f), 1.2f, Gold);
+            Bag(b, new Vector3(-11.7f, Lawn, -11.2f), 0.4f, new Vector3(0.20f, 0.34f, 0.24f));
             var cooler = new Vector3(-11.6f, Lawn, 11.4f);
             Box(b.At(Plastic, cooler), cooler + new Vector3(0, 0.25f, 0), new Vector3(0.46f, 0.48f, 0.72f), 1, new Vector3(0.85f, 0.18f, 0.12f), 0.1f);
             Box(b.At(Plastic, cooler), cooler + new Vector3(0, 0.52f, 0), new Vector3(0.50f, 0.08f, 0.76f), 1, new Vector3(0.96f), 0.1f);

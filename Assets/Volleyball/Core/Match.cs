@@ -482,7 +482,9 @@ namespace Volleyball.Core
             between = distance > 0.01f ? between / distance : Vector2.UnitX;
             float busyA = Busy(a), busyB = Busy(b), share = busyB / (busyA + busyB);
             // Quick enough to stop a run, and still a step to the side instead of a jump.
-            float push = Math.Min(BodyWidth - distance, 4.5f * dt);
+            // A teammate who dives or comes down from a jump can't steer, so the other one hops out of the way.
+            bool hop = a.IsDiving || b.IsDiving || a.Airborne || b.Airborne;
+            float push = Math.Min(BodyWidth - distance, (hop ? 7f : 4.5f) * dt);
             Shift(a, -between, push * share);
             Shift(b, between, push * (1 - share));
         }

@@ -31,6 +31,8 @@ static class Program
         public double Seconds;
         /// <summary>Share of rally time that teammates stand inside each other, and the closest they get.</summary>
         public double Overlap, Closest = 99;
+        /// <summary>How often both teammates were diving at once.</summary>
+        public int TwoDives;
         public double Average => Rallies.Average();
     }
 
@@ -87,6 +89,7 @@ static class Program
                     rally++;
                     result.Closest = Math.Min(result.Closest, apart);
                     if (apart < .6) inside++;
+                    if (one.IsDiving && two.IsDiving) result.TwoDives++;
                 }
             var b = match.Ball.Position;
             if (float.IsNaN(b.X + b.Y + b.Z) || Math.Abs(b.Z) > 60) result.Broken = true;
@@ -222,6 +225,7 @@ static class Program
         Check(new[] { "Dive", "Quick set", "Shoot set", "Cut shot", "Poke", "Roll shot" }.All(m => r.Used.GetValueOrDefault(m) > 50), "computer players use every move");
         Console.WriteLine($"   teammates inside each other {r.Overlap:P2} of the time, closest {r.Closest:0.00} m");
         Check(r.Overlap < .001 && r.Closest > .45, "teammates give each other room");
+        Check(r.TwoDives < 30, $"teammates don't dive for the same ball ({r.TwoDives / 120f:0.00} seconds of both diving)");
         Check(!r.Broken, "no double touches, no fourth touches, no stuck rallies");
         Check(r.Average > 5 && r.Average < 25, "rallies are a playable length");
         Check(Math.Abs(r.Points[0] / 1500.0 - .5) < .06, "even teams win about equally");
