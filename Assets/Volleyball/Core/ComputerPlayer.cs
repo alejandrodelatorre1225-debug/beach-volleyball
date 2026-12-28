@@ -26,6 +26,10 @@ namespace Volleyball.Core
         float blockGuess;
         bool fooledByQuickSet;
 
+        /// <summary>Set this to choose who plays at the net on defense. Left empty, the better blocker does.</summary>
+        public bool? AtNet;
+        bool Blocks => AtNet ?? IsBlocker(me);
+
         public Player Player => me;
 
         public ComputerPlayer(Match match, Player player, int seed)
@@ -65,7 +69,7 @@ namespace Volleyball.Core
         public Vector2 PositionMove()
         {
             Vector2 spot = Destination();
-            bool mine = match.BallComingTo(me.Team) ? ShouldPlayBall(me) : IsBlocker(me);
+            bool mine = match.BallComingTo(me.Team) ? ShouldPlayBall(me) : Blocks;
             if (!mine) return MakeRoom(spot);
             Vector2 to = new Vector2(spot.X - me.Position.X, spot.Y - me.Position.Z);
             float distance = to.Length();
@@ -217,7 +221,7 @@ namespace Volleyball.Core
 
         void TryBlock(ref PlayerInput input)
         {
-            if (fooledByQuickSet || !IsBlocker(me) || Math.Abs(me.Position.Z) > 1.5f) return;
+            if (fooledByQuickSet || !Blocks || Math.Abs(me.Position.Z) > 1.5f) return;
             foreach (Player p in match.Players)
             {
                 if (p.Team == me.Team || !p.IsLoadingAttack) continue;
@@ -241,7 +245,7 @@ namespace Volleyball.Core
 
             bool theyAttack = match.Touches[1 - me.Team] >= 1;
             Vector2 threat = ThreatSpot();
-            if (IsBlocker(me))
+            if (Blocks)
                 return theyAttack
                     ? new Vector2(Math.Clamp(threat.X * 0.95f + blockGuess, -3.6f, 3.6f), side * 0.6f)
                     : new Vector2(0, side * 2f);

@@ -35,6 +35,9 @@ namespace Volleyball.Core
         bool wasServing;
         bool poking;
         float softHeld;
+        bool wasDefending;
+        int firstTouch;
+        int movedOn = -1;       // the touch during which the person last moved by themselves
 
         public Player Active { get; private set; }
         /// <summary>True if the person chose to stay as one player for the whole match.</summary>
@@ -76,6 +79,11 @@ namespace Volleyball.Core
         PlayerInput ThinkForMate()
         {
             Player mate = match.Teammate(Active);
+            // A teammate who plays along takes whichever place the person leaves open: the net or the back.
+            float fromNet = Math.Abs(Active.Position.Z);
+            if (!TeammatePlays) helpers[mate.Id % 2].AtNet = null;
+            else if (fromNet < 2.2f) helpers[mate.Id % 2].AtNet = false;
+            else if (fromNet > 3f || helpers[mate.Id % 2].AtNet == null) helpers[mate.Id % 2].AtNet = true;
             PlayerInput help = helpers[mate.Id % 2].Think();
             // The teammate always blocks alone. Unless the person is staying as one player, they make every other play.
             bool ourBall = match.Phase != Phase.Rally || match.BallComingTo(team);
@@ -92,9 +100,14 @@ namespace Volleyball.Core
             bool stickUsed = pad.Stick.Length() > StickDeadZone;
             Vector2 stick = stickUsed ? pad.Stick : Vector2.Zero;
             bool aiming = Active.Pose == Pose.SetArmed;
+            // A new turn on defense starts when the ball goes over.
+            bool defending = !match.BallComingTo(team);
+            if (defending && !wasDefending) firstTouch = match.TouchCount;
+            wasDefending = defending;
+            if (stickUsed && defending) movedOn = match.TouchCount;
             Vector2 move = stick;
             if ((!stickUsed || aiming) && match.Phase == Phase.Rally)
-                move = helpers[Active.Id % 2].PositionMove() * RunAssist;
+                move = HelpRun() * RunAssist;
 
             float forward = -Court.Side(team);
             var aim = new Vector2(stick.X, stick.Y * forward);
@@ -110,6 +123,20 @@ namespace Volleyball.Core
                 DivePressed = pad.DivePressed,
                 QuickSet = pad.Quick
             };
+        }
+
+        /// <summary>
+        /// Runs for the person while the stick is let go. Someone who plays one player has no fixed job on defense:
+        /// until they move, they wait on their own side of the court, and once they've moved they stay where they stopped.
+        /// </summary>
+        Vector2 HelpRun()
+        {
+            ComputerPlayer helper = helpers[Active.Id % 2];
+            if (!TeammatePlays || match.BallComingTo(team)) return helper.PositionMove();
+            if (movedOn >= firstTouch) return Vector2.Zero;
+            float half = Active.Id % 2 == 0 ? -1.9f : 1.9f;
+            var to = new Vector2(half - Active.Position.X, Court.Side(team) * 4f - Active.Position.Z);
+            return to.Length() < 0.1f ? Vector2.Zero : to / Math.Max(0.6f, to.Length());
         }
 
         /// <summary>

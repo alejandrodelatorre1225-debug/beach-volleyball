@@ -57,6 +57,45 @@ static class MoveTests
             && MatchCamera.UsualFor(GameMode.Together) == CameraAngle.Behind, "playing against a friend starts with the side view");
     }
 
+    // With a friend on the same team, either person can take the net, both can, and letting go of the stick never drags anyone into a job.
+    static void FreeRoles(Action<bool, string> check)
+    {
+        bool free = true, covers = true;
+        for (int runner = 0; runner < 2; runner++)
+        for (int tall = 0; tall < 2; tall++)
+        {
+            var stats = Enumerable.Range(0, 4).Select(i => new PlayerStats { Blocking = i == tall ? 95 : 40 }).ToArray();
+            foreach (bool friend in new[] { true, false })
+            {
+                var match = new Match(stats, 3 + tall);
+                var people = friend ? new[] { new HumanTeam(match, 0, 1, match.Players[0]), new HumanTeam(match, 0, 2, match.Players[1]) } : new[] { new HumanTeam(match, 0, 1) { OnePlayer = true } };
+                if (!friend && runner == 1) people[0].Apply(new PadState { SwitchPressed = true }, new PlayerInput[4]);
+                var ai = new[] { 2, 3 }.Select(i => new ComputerPlayer(match, match.Players[i], i) { Skill = .8f }).ToArray();
+                var inputs = new PlayerInput[4];
+                int defending = 0;
+                Player one = match.Players[runner], other = match.Players[1 - runner];
+                for (int i = 0; i < 120 * 200; i++)
+                {
+                    defending = match.Phase == Phase.Rally && !match.BallComingTo(0) ? defending + 1 : 0;
+                    for (int j = 0; j < people.Length; j++)
+                    {
+                        // This person runs to the net for the first second and then lets go of everything.
+                        bool run = (friend ? j == runner : true) && defending > 0 && defending < 100;
+                        people[j].Apply(new PadState { Stick = run ? new Vector2(0, 1) : Vector2.Zero, PassPressed = i % 30 == 0 }, inputs);
+                    }
+                    foreach (var a in ai) inputs[a.Player.Id] = a.Think();
+                    match.Step(inputs);
+                    // A computer teammate needs a moment to run back.
+                    if (defending != (friend ? 160 : 240)) continue;
+                    if (friend) free &= one.Position.Z > -2.6f && other.Position.Z < -2.6f;
+                    else covers &= people[0].Active.Position.Z > -2.6f && match.Teammate(people[0].Active).Position.Z < -2.6f;
+                }
+            }
+        }
+        check(free, "with a friend, whoever goes to the net stays there and the other isn't moved, whatever their ratings");
+        check(covers, "a computer teammate covers the back when the person takes the net");
+    }
+
     // Drops a ball beside a standing player and reports whether they got it up.
     static bool Digs(float distance, bool dive, int defense)
     {
@@ -126,6 +165,7 @@ static class MoveTests
             $"the camera {(angle == CameraAngle.Side ? "at the side" : "behind")} keeps the ball and the players in the picture (ball out {lost.Average(l => l.ball):P1}, players out {lost.Average(l => l.feet):P1})");
         }
         SideView(check);
+        FreeRoles(check);
         check(Digs(.7f, false, 75) && !Digs(1.5f, false, 75), "a standing pass reaches close balls only");
         check(Digs(1.5f, true, 75), "a dive reaches a ball that a standing pass can't");
         check(Digs(2f, true, 99) && !Digs(2f, true, 20), "the Defense rating sets how far a dive reaches");
