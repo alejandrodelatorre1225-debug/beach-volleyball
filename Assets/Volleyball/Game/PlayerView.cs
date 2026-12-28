@@ -20,6 +20,9 @@ namespace Volleyball.Game
 
         /// <summary>Degrees to turn the whole player, to show every side.</summary>
         public float Turn;
+        public int FirstCelebration { set => skeleton.FirstCelebration = value; }
+        /// <summary>Stops the breathing and swaying, for a close look.</summary>
+        public bool Still { set => skeleton.Still = value; }
 
         /// <param name="built">From BuiltPlayers.Prepare, for a player that someone built.</param>
         public PlayerView(Player player, Transform parent, Color team, List<BuiltPlayers.Part> built = null)
@@ -123,8 +126,17 @@ namespace Volleyball.Game
             var mesh = new Mesh { name = name, vertices = points, normals = normals, uv = texture, boneWeights = pulls, bindposes = unposed };
             mesh.SetTriangles(model.Triangles, 0);
             mesh.RecalculateBounds();
+            mesh.RecalculateTangents();     // for the bumps
             mesh.UploadMeshData(true);
             return mesh;
+        }
+
+        /// <summary>The creases, strands and pores that go with a model file.</summary>
+        public static Texture2D Bumps(string file)
+        {
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, true) { name = file, anisoLevel = 2 };
+            texture.LoadImage(Resources.Load<TextAsset>(file + "-bumps").bytes, true);
+            return texture;
         }
 
         /// <summary>Loads each model and texture once, however many matches are played.</summary>
@@ -160,9 +172,7 @@ namespace Volleyball.Game
             {
                 string key = id + ColorUtility.ToHtmlStringRGB(team);
                 if (materials.TryGetValue(key, out Material material)) return material;
-                material = Materials.Lit(Color.white, 0.28f);
-                material.mainTexture = Dressed(id, team);
-                return materials[key] = material;
+                return materials[key] = Materials.Skin(Dressed(id, team), Bumps("Players/" + id));
             }
 
             /// <summary>The player's texture with the outfit coloured for their team.</summary>
@@ -179,7 +189,7 @@ namespace Volleyball.Game
                     {
                         Color32 p = pixels[y * width + x];
                         System.Numerics.Vector3 c = PlayerModel.OutfitColor(new System.Numerics.Vector3(p.r, p.g, p.b) / 255, colour, trim, dark);
-                        pixels[y * width + x] = new Color(c.X, c.Y, c.Z);
+                        pixels[y * width + x] = new Color(c.X, c.Y, c.Z, p.a / 255f);    // alpha is how shiny it is
                     }
                 texture.SetPixels32(pixels);
                 texture.Apply(true);

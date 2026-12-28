@@ -34,6 +34,7 @@ namespace Volleyball.Game
 
         static readonly Dictionary<string, PlayerModel> models = new Dictionary<string, PlayerModel>();
         static readonly Dictionary<string, Picture> pictures = new Dictionary<string, Picture>();
+        static readonly Dictionary<string, Texture2D> bumps = new Dictionary<string, Texture2D>();
         static byte[] digits;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -41,6 +42,7 @@ namespace Volleyball.Game
         {
             models.Clear();
             pictures.Clear();
+            bumps.Clear();
             digits = null;
             shaped.Clear();
             painted.Clear();
@@ -102,9 +104,8 @@ namespace Volleyball.Game
             var texture = new Texture2D(part.Width, part.Height, TextureFormat.RGBA32, true) { name = part.File, anisoLevel = 4 };
             texture.SetPixelData(part.Pixels, 0);
             texture.Apply(true, true);
-            Material material = Materials.Lit(Color.white, part.File.EndsWith("glasses") ? 0.75f : 0.28f);
-            material.mainTexture = texture;
-            return (PlayerView.ToMesh(part.Model, part.File), material);
+            if (!bumps.TryGetValue(part.File, out Texture2D bump)) bumps[part.File] = bump = PlayerView.Bumps("Parts/" + part.File);
+            return (PlayerView.ToMesh(part.Model, part.File), Materials.Skin(texture, bump));
         }
 
         static byte[] Digits => digits ??= Resources.Load<TextAsset>("Parts/digits").bytes;

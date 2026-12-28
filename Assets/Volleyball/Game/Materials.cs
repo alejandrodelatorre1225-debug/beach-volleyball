@@ -15,6 +15,19 @@ namespace Volleyball.Game
             return material;
         }
 
+        /// <summary>For players: the picture's alpha is how shiny each spot is.</summary>
+        public static Material Skin(Texture picture, Texture bumps)
+        {
+            Material material = Copy("Skin", "Universal Render Pipeline/Lit", "Standard");
+            material.mainTexture = picture;
+            material.SetTexture("_BumpMap", bumps);
+            material.SetFloat("_SmoothnessTextureChannel", 1);
+            material.SetFloat("_Smoothness", 1);
+            material.EnableKeyword("_NORMALMAP");
+            material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            return material;
+        }
+
         public static Material Unlit(Color color)
         {
             Material material = Copy("Unlit", "Universal Render Pipeline/Unlit", "Unlit/Color");

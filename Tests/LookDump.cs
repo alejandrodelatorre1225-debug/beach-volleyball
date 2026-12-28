@@ -30,6 +30,7 @@ static class LookDump
                 else PlayerPaint.Part(p, from, to);
                 if (n == 0) Console.WriteLine($"{file}: shaped in {shaped} ms, painted in {clock.ElapsedMilliseconds} ms");
                 File.WriteAllBytes($"{folder}/look{n}-{k}.{size[0]}x{size[1]}", to);
+                if (File.Exists($"{parts}/{file}-bumps.bytes")) File.Copy($"{parts}/{file}-bumps.bytes", $"{folder}/look{n}-{k}-bumps.bytes", true);
                 using var o = new BinaryWriter(File.Create($"{folder}/look{n}-{k}-model.bytes"));
                 o.Write("VBPM".Select(c => (byte)c).ToArray()); o.Write(model.Points.Length); o.Write(model.Triangles.Length / 3); o.Write(model.Rest.Length);
                 foreach (var list in new[] { model.Rest, model.Points, model.Normals }) foreach (var v in list) { o.Write(v.X); o.Write(v.Y); o.Write(v.Z); }

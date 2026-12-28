@@ -24,6 +24,7 @@ namespace Volleyball.Editor
             AssetDatabase.Refresh();
             Save("Lit", "Universal Render Pipeline/Lit", false);
             Save("LitBumps", "Universal Render Pipeline/Lit", true);
+            Save("Skin", "Universal Render Pipeline/Lit", true, true);
             Save("Unlit", "Universal Render Pipeline/Unlit", false);
             Save("Sky", "Skybox/Panoramic", false);
 
@@ -41,7 +42,7 @@ namespace Volleyball.Editor
             AssetDatabase.SaveAssets();
         }
 
-        static void Save(string name, string shaderName, bool bumps)
+        static void Save(string name, string shaderName, bool bumps, bool shine = false)
         {
             string path = $"{Folder}/{name}.mat";
             if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) return;
@@ -60,6 +61,11 @@ namespace Volleyball.Editor
                 AssetDatabase.AddObjectToAsset(flat, path);
                 material.SetTexture("_BumpMap", flat);
                 material.EnableKeyword("_NORMALMAP");
+                if (shine)
+                {
+                    material.SetFloat("_SmoothnessTextureChannel", 1);
+                    material.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                }
                 EditorUtility.SetDirty(material);
                 return;
             }

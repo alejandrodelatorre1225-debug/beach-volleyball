@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 using Volleyball.Core;
 using Volleyball.Screens;
@@ -42,7 +43,8 @@ namespace Volleyball.Game
         PlayerView shownView;
         Player shownPlayer;
         string shown;           // which player stands on the court in the menus, and in which colours
-        float shownFor;
+        float shownTurn;        // how far someone has turned them, in degrees
+        string turned;          // whose turn that is
         Task<List<BuiltPlayers.Part>> preparing;
         string preparingKey;
         Vector3 showFrom, showAt;
@@ -176,7 +178,10 @@ namespace Volleyball.Game
             var built = new Task<List<BuiltPlayers.Part>>[4];
             for (int i = 0; i < 4; i++)
                 if (setup.Card(i).Custom != null) built[i] = BuiltPlayers.Prepare(setup.Card(i).Custom, TeamColor(i / 2));
-            for (int i = 0; i < 4; i++) views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2), built[i]?.Result);
+            // Every match starts at another place in the list of celebrations.
+            int celebration = UnityEngine.Random.Range(0, Skeleton.Celebrations);
+            for (int i = 0; i < 4; i++)
+                views[i] = new PlayerView(match.Players[i], transform, TeamColor(i / 2), built[i]?.Result) { FirstCelebration = celebration };
         }
 
         static Color TeamColor(int team) => team == 0 ? GameColors.Home : GameColors.Away;
@@ -248,6 +253,8 @@ namespace Volleyball.Game
                 if (finished || letters) screen.Show(menu);
                 return;
             }
+            // The near side of the player goes the way the stick goes.
+            shownTurn = Mathf.Repeat(shownTurn - press.Turn * 170 * Time.deltaTime, 360);
             controllers.Repeats = page == MenuPage.Builder;
             Device device = menu.Device;
             int phones = menu.PhonesConnected;
@@ -510,12 +517,18 @@ namespace Volleyball.Game
                 if (want?.Custom == null || finished) preparing = null;
             }
             else preparing = null;
+            if (want == null) turned = null;
             if (shownView == null) return;
 
-            // The builder moves in for the face, and turns the player to show the back of the hair and the shirt.
-            bool close = building && menu.Builder.CloseUp, turning = building && menu.Builder.Turning;
-            shownFor = turning ? shownFor + Time.deltaTime : 0;
-            shownView.Turn = close ? 65 * Mathf.Sin(shownFor * 0.7f) : shownFor * 35;
+            // The builder moves in for the face. The player only turns when someone turns them.
+            bool close = building && menu.Builder.CloseUp;
+            if (turned != want.Id)
+            {
+                turned = want.Id;
+                shownTurn = 0;
+            }
+            shownView.Turn = shownTurn;
+            shownView.Still = close;
             // Off to the left of centre, to stand between the list and the ratings.
             float across = close ? -0.03f : 0.12f, eyes = want.Stats.HeightMeters * 0.925f;
             var from = close ? new Vector3(across, eyes, ShowSpot.Z - 1.25f) : new Vector3(across, 1.45f, ShowSpot.Z - 4.3f);
@@ -526,7 +539,7 @@ namespace Volleyball.Game
             view.transform.position = showFrom;
             view.transform.LookAt(showAt);
             var toCamera = new Ball { Position = new System.Numerics.Vector3(0.5f, 1.7f, ShowSpot.Z - 4) };
-            shownView.Update(toCamera, null, Time.deltaTime, Mood.Relaxed);
+            shownView.Update(toCamera, null, Time.deltaTime, tourMood);
         }
 
         void OnGUI()
@@ -542,6 +555,8 @@ namespace Volleyball.Game
             view.fieldOfView = MatchCamera.FieldOfView;
             view.farClipPlane = 700;
             view.clearFlags = CameraClearFlags.Skybox;
+            // Film-like colours and a soft glow, set in Assets/Settings/SampleSceneProfile.
+            view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             cameraObject.AddComponent<AudioListener>();
         }
 

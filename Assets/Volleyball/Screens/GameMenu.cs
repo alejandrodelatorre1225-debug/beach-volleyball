@@ -357,11 +357,12 @@ namespace Volleyball.Screens
             }
         }
 
-        void Help(ISurface surface, float x, float y, string confirm, string back)
+        void Help(ISurface surface, float x, float y, string confirm, string back, bool turn = false)
         {
             string text = confirm == null ? "" : $"{Look.ConfirmName(Device)} {confirm}";
             if (back != null) text += (text == "" ? "" : ", ") + $"{Look.BackName(Device)} {back}";
             surface.Text(text, x, y, 700, 34, 24, false, Align.Left, Look.Soft);
+            if (turn && Device != Device.Phone) surface.Text(Look.TurnName(Device) + " to turn the player", x, y + 34, 700, 34, 24, false, Align.Left, Look.Soft);
         }
 
         void DrawJoin(ISurface surface)
@@ -400,7 +401,7 @@ namespace Volleyball.Screens
             names.Draw(surface);
             for (int i = 0; i < Roster.Players.Length; i++)
                 if (Taken(i)) names.Dim(surface, i);
-            Help(surface, 110, names.Bottom + 6, "to choose", "to go back");
+            Help(surface, 110, names.Bottom + 6, "to choose", "to go back", true);
 
             // The four places
             for (int i = 0; i < 4; i++)
@@ -422,7 +423,7 @@ namespace Volleyball.Screens
             surface.Text("My players", 110, 126, 560, 70, 52, true, Align.Left, Look.White);
             surface.Text(Roster.Custom.Count == 0 ? "Build a player to use in any match." : "Choose one to change them.", 110, 200, 560, 40, 26, false, Align.Left, Look.Soft);
             mine.Draw(surface);
-            Help(surface, 110, mine.Bottom + 6, "to choose", "to go back");
+            Help(surface, 110, mine.Bottom + 6, "to choose", "to go back", Shown != null);
             if (Shown != null) DrawRatings(surface, Shown);
         }
 

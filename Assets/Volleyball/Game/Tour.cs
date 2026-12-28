@@ -22,6 +22,7 @@ namespace Volleyball.Game
             if (at >= 0 && at + 1 < words.Length) StartCoroutine(Tour(words[at + 1]));
         }
 
+        Mood tourMood = Mood.Relaxed;   // how the player on show feels
         bool touring;     // the mouse and controllers do nothing during a tour
 
         IEnumerator Tour(string folder)
@@ -85,6 +86,19 @@ namespace Volleyball.Game
                 menu.Move(1);
             }
 
+            // The same player from the back, then every celebration.
+            shownTurn = 150;
+            yield return Picture(folder, "turned");
+            shownTurn = 0;
+            for (int i = 0; i < Skeleton.Celebrations; i++)
+            {
+                tourMood = Mood.Happy;
+                yield return new WaitForSeconds(1.1f);
+                yield return Picture(folder, "celebration-" + i);
+                tourMood = Mood.Relaxed;
+                yield return new WaitForSeconds(0.3f);
+            }
+
             StartMatch(new MatchSetup { Picks = new[] { 6, 7, 8, 9 }, Points = 21 });
             for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 0.9f });
             yield return new WaitForSeconds(2);
@@ -144,6 +158,7 @@ namespace Volleyball.Game
                 yield return new WaitForSeconds(1.5f);
                 report.AppendLine($"{name}: {Screen.width} x {Screen.height}, {Screen.fullScreenMode}");
                 yield return Picture(folder, name);
+                if (name == "full-screen") yield return Measure("Match in full screen", report);
             }
             File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
             Application.Quit();

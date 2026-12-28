@@ -16,6 +16,8 @@ namespace Volleyball.Game
         public int Vertical, Horizontal;
         public bool MouseMoved;
         public Vector2 Mouse;
+        /// <summary>-1 to 1, from the right stick or Q and E, to turn the player on show.</summary>
+        public float Turn;
         /// <summary>The controller that pressed confirm.</summary>
         public int Person;
         public string PersonName;
@@ -198,6 +200,8 @@ namespace Volleyball.Game
             source.State.Quick = keys.leftShiftKey.isPressed;
             source.State.AttackHeld = keys.kKey.isPressed || keys.lKey.isPressed;
             source.State.Soft = keys.lKey.isPressed;
+            if (keys.eKey.isPressed) menu.Turn += 1;
+            if (keys.qKey.isPressed) menu.Turn -= 1;
             if (!keys.anyKey.wasPressedThisFrame) return;
 
             Device = Device.Keyboard;
@@ -236,8 +240,10 @@ namespace Volleyball.Game
             if (pad.dpad.down.wasPressedThisFrame) menu.Vertical = 1;
             if (pad.dpad.left.wasPressedThisFrame) menu.Horizontal = -1;
             if (pad.dpad.right.wasPressedThisFrame) menu.Horizontal = 1;
+            float turn = pad.rightStick.ReadValue().x;
+            if (Mathf.Abs(turn) > StickDeadZone) menu.Turn = turn;
             Flick(source, stick);
-            if (stick != Vector2.zero || pad.buttonSouth.isPressed || pad.buttonNorth.isPressed || pad.startButton.isPressed || source.State.AttackHeld)
+            if (stick != Vector2.zero || Mathf.Abs(turn) > StickDeadZone || pad.buttonSouth.isPressed || pad.buttonNorth.isPressed || pad.startButton.isPressed || source.State.AttackHeld)
                 Device = source.Kind;
         }
 

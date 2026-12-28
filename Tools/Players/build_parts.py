@@ -59,8 +59,7 @@ class Figure:
         middle = lambda name: (at(name + '.L') + at(name + '.R')) / 2
         bones = {'Pelvis': middle('upperleg01'), 'Spine': at('spine04'), 'Chest': at('spine02'), 'Neck': at('neck01'), 'Head': at('head')}
         for s in 'LR':
-            for bone, name in (('Clavicle', 'clavicle'), ('UpperArm', 'upperarm01'), ('Forearm', 'lowerarm01'), ('Hand', 'wrist'),
-                               ('Fingers', 'finger3-1'), ('Thigh', 'upperleg01'), ('Shin', 'lowerleg01'), ('Foot', 'foot')):
+            for bone, name in bp.JOINTS.items():
                 bones[bone + s] = at(f'{name}.{s}')
         self.rest = np.array([bones[b] for b in BONES])
         self.body = bp.from_group(base, points, 'body', masks)
@@ -92,7 +91,7 @@ class Family:
         return [(spread(s.body.p - self.middle.body.p), spread(s.normals - self.middle.normals), s.rest - self.middle.rest) for s in self.shapes]
 
 
-def save(family, name, folder, p, uv, w, normal, tris, picture, body=False):
+def save(family, name, folder, p, uv, w, normal, tris, picture, bumps, body=False):
     flip = np.array([-1, 1, 1])
     best = np.argsort(-w, 1)[:, :4]
     amount = np.take_along_axis(w, best, 1)
@@ -116,6 +115,7 @@ def save(family, name, folder, p, uv, w, normal, tris, picture, body=False):
     image = io.BytesIO()
     Image.fromarray(picture[::-1]).save(image, 'PNG', optimize=True)
     (folder / f'{name}-texture.bytes').write_bytes(image.getvalue())
+    Image.fromarray(bumps[::-1]).save(folder / f'{name}-bumps.bytes', 'PNG', optimize=True)
     print(f'{name}: {len(p)} points, {len(tris)} triangles, model {len(data.getvalue()) // 1024} KB, texture {len(image.getvalue()) // 1024} KB', flush=True)
 
 
@@ -126,8 +126,8 @@ def lit(pieces):
     return np.concatenate(p), np.concatenate(t)
 
 
-def paint(final, around, width, height, colour):
-    """Fills a texture with the amounts `colour` works out for each piece."""
+def paint(final, around, width, height, colour, look):
+    """Fills a texture with the amounts `colour` works out for each piece, and makes the picture of its bumps."""
     masks = final[0][1].masks.shape[1]
     values = np.zeros((height, width, 7 + masks), np.float32)
     cover, part = np.zeros((height, width), bool), np.zeros((height, width), np.uint8)
@@ -138,24 +138,17 @@ def paint(final, around, width, height, colour):
         sky = bp.shade_by_rays(x.p * 1.9, nn, around[0] * 1.9, around[1], 40)
         normals.append(nn)
         bp.paint_values(x, np.concatenate([x.p, x.base, sky[:, None], x.masks], 1), values, cover, part, i)
-    image = np.zeros((height, width, 4))
+    image, high = np.zeros((height, width, 4)), np.zeros((height, width), np.float32)
     for i, (kind, _) in enumerate(final):
         here = cover & (part == i)
         if here.any():
             v = values[here].astype(float)
             image[here] = colour(kind, v[:, :3], v[:, 3:6], np.clip(v[:, 6], 0, 1), v[:, 7:])
+            high[here] = bp.bump_height(kind, v[:, :3] * 1.9, v[:, 3:6], look)
     near = ndimage.distance_transform_edt(~cover, return_distances=False, return_indices=True)
     image = image[near[0], near[1]]
-    return (np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8), normals
-
-
-def join(final, normals, triangles):
-    offset, tris = 0, []
-    for _, x in final:
-        tris.append(x.tris + offset)
-        offset += len(x.p)
-    get = lambda k: np.concatenate([getattr(x, k) for _, x in final])
-    return bp.lighten(get('p'), get('uv'), get('w'), np.concatenate(normals), None, np.concatenate(tris), triangles)
+    bumps = bp.bump_picture(high, values[..., :3] * 1.9, part, cover)
+    return (np.clip(image, 0, 1) * 255 + 0.5).astype(np.uint8), bumps, normals
 
 
 def skin_amounts(p, b, light, masks, sex):
@@ -164,8 +157,10 @@ def skin_amounts(p, b, light, masks, sex):
     near = lambda cx, cy, cz, r: np.exp(-((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) / (r * r))
     bright = (1 + 0.045 * noise(p, 9) + 0.035 * noise(p, 40, 1) + 0.03 * noise(p, 220, 2)) * (0.50 + 0.50 * light ** 0.8)
     red = 0.25 * near(0.42, 6.98, 1.25, 0.24) + 0.25 * near(0, 6.98, 1.75, 0.16) + 0.35 * near(0.85, 7.17, 0.25, 0.25) + 0.25 * step(4.05, 4.6, x)
-    lips = masks[:, 0]
-    red = np.maximum(red, step(0.30, 0.62, lips) * 0.9)
+    inside, corner_of_lips = bp.mouth(b)
+    lips = np.maximum(masks[:, 0], corner_of_lips)
+    bright = np.maximum(bright, 0.85 * corner_of_lips) * (1 - 0.65 * inside)
+    red = np.maximum(np.maximum(red, step(0.30, 0.62, lips) * 0.9), inside * 0.9)
     t = np.clip((x - 0.10) / 0.42, 0, 1)
     arch = 7.445 + 0.075 * np.sin(t * 2.2) - 0.03 * t
     thick = (0.045 if sex == 'male' else 0.030) * (1 - 0.65 * t ** 2)
@@ -174,7 +169,7 @@ def skin_amounts(p, b, light, masks, sex):
     hair = np.maximum(brows * grain * 0.9, step(0.45, 0.85, masks[:, 1]) * (0.8 if sex == 'female' else 0.5))
     top = np.interp(z, [0.3, 0.55, 0.8, 1.05, 1.3, 1.5], [7.20, 7.10, 6.84, 6.66, 6.60, 6.68])
     low = 6.14 + 0.38 * np.clip(1.15 - z, 0, 1)
-    jaw = step(-0.03, 0.10, top - y) * step(-0.03, 0.12, y - low) * step(0.36, 0.48, z)
+    jaw = step(-0.03, 0.10, top - y) * step(-0.03, 0.12, y - low) * step(0.36, 0.48, z) * step(0.72, 0.69, x)
     lip_top = step(0.27, 0.21, x) * step(6.66, 6.70, y) * step(6.83, 6.79, y) * step(1.3, 1.4, z)
     corner = np.exp(-((x - 0.25) / 0.045) ** 2) * step(6.80, 6.74, y) * step(6.4, 6.5, y) * step(1.2, 1.3, z)
     beard = np.maximum(np.maximum(jaw, lip_top), corner) * (1 - step(0.18, 0.42, lips)) * np.clip(grain, 0.35, 1)
@@ -219,7 +214,15 @@ def build_body(family, shirt, shorts, folder):
                 z = np.array([0, 0, 1]) - y * y[2]; z /= np.linalg.norm(z)
                 turn = np.stack([np.cross(y, z), y, z])
                 arm.p = (arm.p - middle.rest[bone]) @ turn.T
+                # The arm is a little bent, so wrap around its middle at every height.
+                y = arm.p[:, 1]
+                steps = np.linspace(y.min(), y.max(), 24)
+                bend = np.stack([np.interp(y, steps, [(lambda q: (q.min() + q.max()) / 2)(arm.p[np.argsort(np.abs(y - s))[:60], i]) for s in steps]) for i in (0, 2)], 1)
+                arm.p[:, [0, 2]] -= bend
+                arm.masks = np.concatenate([arm.masks, bend], 1)
                 arm = lay_around(arm, [0, 0], (at, 0.55, at + 0.055, 0.995))
+                arm.p[:, [0, 2]] += arm.masks[:, -2:]
+                arm.masks = arm.masks[:, :-2]
                 arm.p = arm.p @ turn + middle.rest[bone]
                 final.append(('sleeve', arm))
             continue
@@ -260,12 +263,12 @@ def build_body(family, shirt, shorts, folder):
         bright = blend(bright, 1.0, glint)[:, 0] * np.interp(q[:, 1], [-0.006, 0.002, 0.007], [1, 0.95, 0.5])
         return np.stack([bright, iris * (1 - glint), none, one], 1)
 
-    picture, normals = paint(final, around, bp.SIZE * 2, bp.SIZE, colour)
-    p, uv, w, normal, tris = join(final, normals, 15000)
-    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, normal, tris, picture, True)
+    picture, bumps, normals = paint(final, around, bp.SIZE * 2, bp.SIZE, colour, look)
+    p, uv, w, normal, tris = bp.together(final, normals, 34000)
+    save(family, f'{sex}-{shirt}-{shorts}', folder, p, uv, w, normal, tris, picture, bumps, True)
 
 
-def build_part(family, name, look, kinds, folder, triangles, size=256):
+def build_part(family, name, look, kinds, folder, triangles, size=512):
     """Hair, a hat or glasses. Drawn on its own, over any body."""
     middle, tall = family.middle, 1.9
     body = bp.from_group(family.base, middle.points * tall, 'body', family.masks)
@@ -305,9 +308,9 @@ def build_part(family, name, look, kinds, folder, triangles, size=256):
             return np.stack([(0.5 + 0.5 * sky) * 0.65 * (1 + 0.04 * noise(p * tall, 400)), one, none, one], 1)
         return np.stack([one * 0.06, none, none, one], 1)
 
-    picture, normals = paint(final, around, size, size, colour)
-    p, uv, w, normal, tris = join(final, normals, triangles)
-    save(family, name, folder, p, uv, w, normal, tris, picture)
+    picture, bumps, normals = paint(final, around, size, size, colour, look)
+    p, uv, w, normal, tris = bp.together(final, normals, triangles)
+    save(family, name, folder, p, uv, w, normal, tris, picture, bumps)
 
 
 def everything(family, folder, wanted):
@@ -320,18 +323,18 @@ def everything(family, folder, wanted):
     for name, look in HAIR.items():
         look = dict(look, sex=sex)
         if want(f'{sex}-hair-{name}'):
-            build_part(family, f'{sex}-hair-{name}', look, ('hair',), folder, 2600)
+            build_part(family, f'{sex}-hair-{name}', look, ('hair',), folder, 6000)
         # Under a cap, only the hair that shows below it.
         if want(f'{sex}-under-{name}') and name not in ('afro', 'mohawk'):
-            build_part(family, f'{sex}-under-{name}', dict(look, cap='front', flat=0.3 if name == 'curly' else 0.5), ('hair',), folder, 1600)
+            build_part(family, f'{sex}-under-{name}', dict(look, cap='front', flat=0.3 if name == 'curly' else 0.5), ('hair',), folder, 3500)
     for style in BANDS:
         if want(f'{sex}-band-{style}'):
-            build_part(family, f'{sex}-band-{style}', dict(sex=sex, hair=style, headband=True), ('band',), folder, 500, 64)
+            build_part(family, f'{sex}-band-{style}', dict(sex=sex, hair=style, headband=True), ('band',), folder, 0, 64)
     for way in ('front', 'back'):
         if want(f'{sex}-cap-{way}'):
-            build_part(family, f'{sex}-cap-{way}', dict(sex=sex, hair='buzz', cap=way, cap_gap=0.017), ('cap',), folder, 1200, 128)
+            build_part(family, f'{sex}-cap-{way}', dict(sex=sex, hair='buzz', cap=way, cap_gap=0.014), ('cap',), folder, 0, 256)
     if want(f'{sex}-glasses'):
-        build_part(family, f'{sex}-glasses', dict(sex=sex, glasses=True), (), folder, 700, 32)
+        build_part(family, f'{sex}-glasses', dict(sex=sex, glasses=True), (), folder, 0, 32)
 
 
 def digits(target):

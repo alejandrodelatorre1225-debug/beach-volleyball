@@ -176,6 +176,7 @@ static class Program
         if (args.Length > 1 && args[0] == "beach") { BeachDump.Save(args[1]); return 0; }
         if (args.Length > 4 && args[0] == "looks") { LookDump.Save(args[1], args[2], args[3], args[4]); return 0; }
         if (args.Length > 1 && args[0] == "film") { Poses.Film(args[1], 30); return 0; }
+        if (args.Length > 2 && args[0] == "sheet") { Poses.Sheet(args[1], args[2]); return 0; }
         if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
         ScreenTests.Run(Check);
         MenuTests.Run(Check);

@@ -19,7 +19,7 @@ static class ModelTests
             float tall = m.Points.Max(p => p.Y);
             bool sound = m.Triangles.All(i => i < m.Points.Length) && m.Bones.All(b => b < Skeleton.Count)
                 && Enumerable.Range(0, m.Points.Length).All(i => m.Pull.Skip(i * 4).Take(4).Sum(b => b) == 255);
-            check(sound && Math.Abs(tall - card.Stats.HeightMeters) < 0.06f && m.Triangles.Length / 3 <= 18000,
+            check(sound && Math.Abs(tall - card.Stats.HeightMeters) < 0.06f && m.Triangles.Length / 3 <= 43000 && File.Exists(Path.Combine(Folder, card.Id + "-bumps.bytes")),
                 $"{card.Id}'s model is sound: {tall:0.00} m tall with hair, {m.Triangles.Length / 3} triangles");
         }
 
@@ -41,13 +41,13 @@ static class ModelTests
                             foreach (string file in files)
                             {
                                 PlayerModel m = Part(file);
-                                whole &= File.Exists(Path.Combine(parts, file + "-texture.bytes")) && m.ShapeCount == PlayerPaint.Shape(p).Length && m.Triangles.All(i => i < m.Points.Length);
+                                whole &= File.Exists(Path.Combine(parts, file + "-texture.bytes")) && File.Exists(Path.Combine(parts, file + "-bumps.bytes")) && m.ShapeCount == PlayerPaint.Shape(p).Length && m.Triangles.All(i => i < m.Points.Length);
                                 for (int b = 0; b < Skeleton.Count; b++) fits &= Vector3.Distance(m.Rest[b], Part(files[0]).Rest[b]) < 0.002f;
                             }
                         }
         PlayerModel built = Part("male-tank-long").Shaped(PlayerPaint.Shape(new CustomPlayer { Build = 5 }), 2.05f);
         float top = built.Points.Max(p => p.Y);
-        check(whole && fits && most < 24000, $"every mix of built player has its parts, on the same bones ({most} triangles at most)");
+        check(whole && fits && most < 45000, $"every mix of built player has its parts, on the same bones ({most} triangles at most)");
         check(Math.Abs(top - 2.05f) < 0.05f, $"a built player is as tall as they were set to be ({top:0.00} m for 2.05 m)");
 
         // Watch the computer play, and check the bodies stay whole and reach the ball.
@@ -91,5 +91,36 @@ static class ModelTests
         check(lowest > -0.02f, $"no joint goes under the sand (lowest {lowest:0.00} m, {lowestAt})");
         check(planted / standing < 0.03f, $"feet stay on the sand when standing ({planted / standing * 100:0.0} cm off)");
         check(reach / touches < 0.75f, $"hands are near the ball when it is touched (average {reach / touches:0.00} m)");
+
+        // One player wins point after point. Each time looks different, and the arms never come apart.
+        var winner = new Player(0, 0, Roster.Players[0].Stats);
+        var poses = new System.Collections.Generic.List<(Vector3 left, Vector3 right)>();
+        var party = new Skeleton(winner.Stats.HeightMeters, models[0].Rest);
+        for (int i = 0; i < Skeleton.Celebrations; i++)
+        {
+            for (int t = 0; t < 60; t++) party.Update(winner, new Vector3(0, 1, 5), Match.TickSeconds, Mood.Playing);
+            Vector3 left = default, right = default;
+            const int ticks = 160;
+            for (int t = 0; t < ticks; t++)
+            {
+                party.Update(winner, new Vector3(0, 1, 5), Match.TickSeconds, Mood.Happy);
+                left += party[Bone.HandL] / ticks;
+                right += party[Bone.HandR] / ticks;
+            }
+            poses.Add((left, right));
+        }
+        float alike = Enumerable.Range(0, poses.Count).SelectMany(a => Enumerable.Range(0, a).Select(b => Vector3.Distance(poses[a].left, poses[b].left) + Vector3.Distance(poses[a].right, poses[b].right))).Min();
+        check(alike > 0.08f, $"nine wins in a row bring nine different celebrations (the closest two are {alike * 100:0} cm apart)");
+
+        party.Still = true;
+        for (int t = 0; t < 240; t++) party.Update(winner, new Vector3(0, 1, -5), Match.TickSeconds, Mood.Relaxed);
+        Vector3 before = party[Bone.Head];
+        float moved = 0;
+        for (int t = 0; t < 480; t++)
+        {
+            party.Update(winner, new Vector3(0, 1, -5), Match.TickSeconds, Mood.Relaxed);
+            moved = Math.Max(moved, Vector3.Distance(before, party[Bone.Head]));
+        }
+        check(moved < 0.0005f, $"a player being looked at up close stands still (moves {moved * 1000:0.0} mm)");
     }
 }

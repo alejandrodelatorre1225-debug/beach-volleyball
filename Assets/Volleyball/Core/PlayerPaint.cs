@@ -68,8 +68,11 @@ namespace Volleyball.Core
                     int i = (y * width + x) * 4;
                     float r = from[i] / 255f, g = from[i + 1] / 255f, b = from[i + 2] / 255f, a = from[i + 3] / 255f;
                     Vector3 c;
+                    float shine;
                     if (x < half)
                     {
+                        // Lips are damp. Hair and stubble are dull.
+                        shine = a > 0.05f ? 0.26f : 0.40f + 0.2f * Soft(0.6f, 0.9f, g);
                         c = Vector3.Lerp(skin, red, g);
                         if (a > 0.5f) c = Vector3.Lerp(c, hair * 0.9f, (a - 0.5f) * 2 * scalp);
                         else if (a > 0) c = Vector3.Lerp(c, hair * 0.85f, a * 2 * beard);
@@ -81,16 +84,19 @@ namespace Volleyball.Core
                             : x >= sleevesFrom ? p.Pattern == ShirtPattern.Fade ? Vector3.Lerp(dark, team, Math.Clamp((g - 0.1f) * 1.6f, 0, 1)) : team
                             : ShirtColor(p, r * 2 - 1, g, a / 0.85f * 3.2f - 1, team, accent, dark, number, edge, digits);
                         c *= b;
+                        shine = 0.16f;
                     }
                     else if (y >= shortsFrom)
                     {
                         c = Vector3.Lerp(shorts, stripe, Math.Max(r, g)) * b;
+                        shine = 0.20f;
                     }
                     else
                     {
                         c = Vector3.Lerp(new Vector3(0.99f, 0.97f, 0.94f), eyes, g) * r;
+                        shine = 0.92f;
                     }
-                    Put(to, i, c);
+                    Put(to, i, c, shine);
                 }
             });
         }
@@ -102,16 +108,18 @@ namespace Volleyball.Core
             for (int i = 0; i < from.Length; i += 4)
             {
                 float bright = from[i] / 255f, g = from[i + 1] / 255f, b = from[i + 2] / 255f;
-                Put(to, i, (hair * b + accent * g) * (bright / 0.65f) + Vector3.One * (Math.Max(0, 1 - g - b) * bright));
+                Put(to, i, (hair * b + accent * g) * (bright / 0.65f) + Vector3.One * (Math.Max(0, 1 - g - b) * bright),
+                    0.42f * b + 0.13f * g + 0.88f * Math.Max(0, 1 - g - b));
             }
         }
 
-        static void Put(byte[] to, int i, Vector3 c)
+        /// <param name="shine">0 for dull and 1 for glossy.</param>
+        static void Put(byte[] to, int i, Vector3 c, float shine)
         {
             to[i] = (byte)(Math.Clamp(c.X, 0, 1) * 255 + 0.5f);
             to[i + 1] = (byte)(Math.Clamp(c.Y, 0, 1) * 255 + 0.5f);
             to[i + 2] = (byte)(Math.Clamp(c.Z, 0, 1) * 255 + 0.5f);
-            to[i + 3] = 255;
+            to[i + 3] = (byte)(shine * 255 + 0.5f);
         }
 
         static Vector3 ShortsColor(CustomPlayer p, Vector3 team, Vector3 accent, Vector3 dark)

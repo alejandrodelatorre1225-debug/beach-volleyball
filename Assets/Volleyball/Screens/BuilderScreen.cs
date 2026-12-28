@@ -40,8 +40,6 @@ namespace Volleyball.Screens
         public bool Typing { get; private set; }
         /// <summary>The camera moves in for the face.</summary>
         public bool CloseUp => tab == 2;
-        /// <summary>The player turns slowly, so the back shows too.</summary>
-        public bool Turning => tab == 2 || tab == 3;
         public Device Device;
 
         /// <summary>Called when the person is finished, or deletes the player.</summary>
@@ -306,6 +304,7 @@ namespace Volleyball.Screens
                 : tab == 0 && row > 0 ? "Hold left or right to go faster" : "Left or right to change";
             surface.Text(help, X, below, Width, 34, 24, false, Align.Left, Look.Soft);
             surface.Text($"{Look.BackName(Device)} saves and goes back", X, below + 34, Width, 34, 24, false, Align.Left, Look.Soft);
+            if (Device != Device.Phone) surface.Text(Look.TurnName(Device) + " to turn the player", X, below + 68, Width, 34, 24, false, Align.Left, Look.Soft);
             DrawCard(surface);
         }
 

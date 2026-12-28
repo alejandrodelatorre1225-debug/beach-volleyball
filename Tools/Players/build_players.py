@@ -21,8 +21,15 @@ from players import PLAYERS
 BONES = ['Pelvis', 'Spine', 'Chest', 'Neck', 'Head',
          'ClavicleL', 'UpperArmL', 'ForearmL', 'HandL', 'FingersL',
          'ClavicleR', 'UpperArmR', 'ForearmR', 'HandR', 'FingersR',
-         'ThighL', 'ShinL', 'FootL', 'ThighR', 'ShinR', 'FootR']
-TRIANGLES = 17000
+         'ThighL', 'ShinL', 'FootL', 'ThighR', 'ShinR', 'FootR',
+         # The top of the arm and the end of the forearm turn on their own, so arms twist like real ones. Then the fingertips.
+         'ShoulderL', 'WristL', 'TipsL', 'ShoulderR', 'WristR', 'TipsR', 'ThumbL', 'ThumbR',
+         # Fingers and Tips are the middle finger. The others bend at their own knuckles.
+         'IndexL', 'IndexTipL', 'RingL', 'RingTipL', 'PinkyL', 'PinkyTipL', 'IndexR', 'IndexTipR', 'RingR', 'RingTipR', 'PinkyR', 'PinkyTipR']
+JOINTS = {'Clavicle': 'clavicle', 'UpperArm': 'upperarm01', 'Forearm': 'lowerarm01', 'Hand': 'wrist', 'Fingers': 'finger3-1',
+          'Thigh': 'upperleg01', 'Shin': 'lowerleg01', 'Foot': 'foot', 'Shoulder': 'upperarm01', 'Wrist': 'lowerarm01', 'Tips': 'finger3-2', 'Thumb': 'finger1-2',
+          'Index': 'finger2-1', 'IndexTip': 'finger2-2', 'Ring': 'finger4-1', 'RingTip': 'finger4-2', 'Pinky': 'finger5-1', 'PinkyTip': 'finger5-2'}
+TRIANGLES = 40000
 SIZE = 1024  # Height of the texture. The left half is skin, the right half is everything else.
 
 
@@ -45,24 +52,86 @@ class Base:
             elif p[0] == 'f':
                 self.groups[group].append([[int(x) - 1 for x in c.split('/')[:2]] for c in p[1:]])
         self.points, self.uvs = np.array(points), np.array(uvs)
+        self.plain = len(points)
         rig = json.load(open(self.data / 'rigs' / 'default.mhskel'))
         self.joints, self.rig = rig['joints'], rig['bones']
         self.weights = self.simple_weights()
+        self.subdivide()
 
     def target(self, name):
-        out = np.zeros_like(self.points)
+        out = np.zeros((self.plain, 3))
         for line in open(self.data / 'targets' / (name + '.target')):
             p = line.split()
             if len(p) == 4 and p[0] != '#':
                 out[int(p[0])] = [float(x) for x in p[1:]]
-        return out
+        return self.finer @ out
+
+    def subdivide(self):
+        """Rounds the mesh off: every face becomes four, on a smooth surface (Catmull-Clark). The first points keep their numbers."""
+        names = [(g, i) for g, faces in self.groups.items() for i in range(len(faces))]
+        faces = np.array([[c[0] for c in self.groups[g][i]] for g, i in names])
+        corners = np.array([[c[1] for c in self.groups[g][i]] for g, i in names])
+        n, m = len(self.points), len(faces)
+        a, b = faces.ravel(), np.roll(faces, -1, 1).ravel()
+        edges, which = np.unique(np.sort(np.stack([a, b], 1), 1), axis=0, return_inverse=True)
+        which = which.ravel()
+        e, of = len(edges), np.repeat(np.arange(m), 4)
+        one = np.ones
+        face = sparse.csr_matrix((one(4 * m) / 4, (of, a)), shape=(m, n))
+        ends = sparse.csr_matrix((one(2 * e) / 2, (np.repeat(np.arange(e), 2), edges.ravel())), shape=(e, n))
+        sides = np.bincount(which, minlength=e)
+        beside = sparse.diags(1 / sides) @ sparse.csr_matrix((one(4 * m), (which, of)), shape=(e, m)) @ face
+        inside = (sides == 2).astype(float)
+        edge = sparse.diags(1 - inside / 2) @ ends + sparse.diags(inside / 2) @ beside
+        # Points in the middle of the surface, points on an open edge, and points no face uses.
+        count = np.bincount(a, minlength=n)
+        open_edge = np.where(sides == 1)[0]
+        on_edge = np.bincount(edges[open_edge].ravel(), minlength=n)
+        middle, rim = (count > 0) & (on_edge == 0), on_edge == 2
+        per = lambda x: 1 / np.maximum(x, 1)
+        around = sparse.diags(per(count)) @ sparse.csr_matrix((one(4 * m), (a, of)), shape=(n, m)) @ face
+        touching = sparse.csr_matrix((one(2 * e), (edges.ravel(), np.repeat(np.arange(e), 2))), shape=(n, e))
+        along = sparse.diags(per(np.asarray(touching.sum(1)).ravel())) @ touching @ ends
+        q = per(count)
+        inner = sparse.diags(q) @ around + sparse.diags(2 * q) @ along + sparse.diags(1 - 3 * q)
+        rims = sparse.csr_matrix((one(2 * len(open_edge)), (edges[open_edge].ravel(), np.repeat(open_edge, 2))), shape=(n, e)) @ ends
+        outer = sparse.diags(one(n) / 2) + rims / 4
+        still = ~(middle | rim)
+        points = sparse.diags(middle.astype(float)) @ inner + sparse.diags(rim.astype(float)) @ outer + sparse.diags(still.astype(float))
+        self.finer = sparse.vstack([points, edge, face]).tocsr()
+        self.points, self.weights = self.finer @ self.points, self.finer @ self.weights
+        # Blend the bones over a wider area, so elbows, shoulders and knees bend in a curve. Hands and faces stay exact.
+        total = n + e + m
+        corner = np.stack([faces.ravel(), which + n, np.repeat(np.arange(m) + n + e, 4)], 1)
+        links = np.concatenate([corner[:, [0, 1]], corner[:, [1, 2]]])
+        links = np.concatenate([links, links[:, ::-1]])
+        beside = sparse.csr_matrix((one(len(links)), (links[:, 0], links[:, 1])), shape=(total, total))
+        beside = sparse.diags(per(np.asarray(beside.sum(1)).ravel())) @ beside
+        x, y = np.abs(self.points[:, 0]), self.points[:, 1]
+        soft = (step(4.5, 3.9, x) * step(6.0, 5.5, y) * step(-7.0, -6.4, y))[:, None] * (np.asarray(beside.sum(1)) > 0)
+        for _ in range(14):
+            self.weights = self.weights + (beside @ self.weights - self.weights) * 0.6 * soft
+
+        # Texture positions are split along seams, so they are halved on their own.
+        ua, ub = corners.ravel(), np.roll(corners, -1, 1).ravel()
+        pairs, half = np.unique(np.sort(np.stack([ua, ub], 1), 1), axis=0, return_inverse=True)
+        k = len(self.uvs)
+        self.uvs = np.concatenate([self.uvs, self.uvs[pairs].mean(1), self.uvs[corners].mean(1)])
+        which, half = which.reshape(m, 4) + n, half.reshape(m, 4) + k
+        new = defaultdict(list)
+        for f, (g, _) in enumerate(names):
+            for i in range(4):
+                j = (i + 3) % 4
+                new[g].append([[faces[f, i], corners[f, i]], [which[f, i], half[f, i]], [n + e + f, k + len(pairs) + f], [which[f, j], half[f, j]]])
+        self.groups = new
 
     def simple_weights(self):
-        """Folds MakeHuman's 163 bones into the 21 the game animates."""
+        """Folds MakeHuman's 163 bones into the few the game animates."""
         def simple(name):
             while True:
                 stem, side = (name[:-2], name[-1]) if name[-2:] in ('.L', '.R') else (name, '')
-                for start, bone in [('finger1', 'Hand'), ('finger', 'Fingers'), ('metacarpal', 'Hand'),
+                for start, bone in [('finger1-1', 'Hand'), ('finger1', 'Thumb'), ('finger2-1', 'Index'), ('finger2', 'IndexTip'), ('finger3-1', 'Fingers'),
+                                    ('finger3', 'Tips'), ('finger4-1', 'Ring'), ('finger4', 'RingTip'), ('finger5-1', 'Pinky'), ('finger5', 'PinkyTip'), ('upperarm01', 'Shoulder'), ('lowerarm02', 'Wrist'), ('metacarpal', 'Hand'),
                                     ('wrist', 'Hand'), ('lowerarm', 'Forearm'), ('upperarm', 'UpperArm'),
                                     ('shoulder', 'Clavicle'), ('clavicle', 'Clavicle'), ('foot', 'Foot'),
                                     ('lowerleg', 'Shin'), ('upperleg', 'Thigh')]:
@@ -213,14 +282,23 @@ class Piece:
         return [e for e in count if (e[1], e[0]) not in count]
 
     def hem(self, depth):
-        """Folds the open edges inward, so cloth looks thick instead of like paper."""
-        rim, n = self.rim(), self.normals()
-        ids = sorted({i for e in rim for i in e})
-        new = {old: len(self.p) + k for k, old in enumerate(ids)}
+        """Folds the open edges inward and lines the cloth near them, so it looks thick instead of like paper."""
+        rim, n, count = self.rim(), self.normals(), len(self.p)
+        edge = np.unique(np.array(rim))
+        far, _ = cKDTree(self.p[edge]).query(self.p)
+        # Sleeves are narrow, so only their very end is lined.
+        lined = self.tris[(far[self.tris] < np.where(np.abs(self.base[self.tris][:, :, 0]) > 1.9, 0.015, 0.10)).all(1)]
+        inner = np.unique(np.concatenate([edge, lined.ravel()]))
+        # The fold has its own copy of the edge, so the outside keeps its own shading.
+        to_edge, to_inner = np.zeros(count, int), np.zeros(count, int)
+        to_edge[edge] = count + np.arange(len(edge))
+        to_inner[inner] = count + len(edge) + np.arange(len(inner))
         for k in self.KEYS:
             x = getattr(self, k)
-            setattr(self, k, np.concatenate([x, x[ids] - n[ids] * depth if k == 'p' else x[ids]]))
-        self.tris = np.concatenate([self.tris, [t for a, b in rim for t in ((b, a, new[a]), (b, new[a], new[b]))]])
+            setattr(self, k, np.concatenate([x, x[edge], x[inner] - n[inner] * depth if k == 'p' else x[inner]]))
+        fold = [t for a, b in rim for t in ((to_edge[b], to_edge[a], to_inner[a]), (to_edge[b], to_inner[a], to_inner[b]))]
+        # The inside shares its texture with the outside. It comes first, so the outside is painted over it.
+        self.tris = np.concatenate([to_inner[lined[:, ::-1]].reshape(-1, 3), np.array(fold), self.tris])
 
 
 def from_group(base, points, group, masks):
@@ -305,6 +383,15 @@ def hairline(b, low=0.0):
     return (y - line) + low - 3 * ear
 
 
+def mouth(b):
+    """Two amounts: how much of a spot is inside the mouth, and how close it is to a corner of the lips."""
+    x, y, z = np.abs(b[:, 0]), b[:, 1], b[:, 2]
+    here = (x < 0.36) & (y > 6.5) & (y < 6.95)
+    inside = here * step(0.02, -0.02, z - (1.43 - 0.9 * np.maximum(x - 0.2, 0) + 0.5 * np.maximum(0.2 - x, 0))) * (z > 0.9)
+    corner = here * (z > 0.9) * step(1.0, 0.55, np.hypot((x - 0.225) / 0.065, (y - 6.645) / 0.028))
+    return inside, corner
+
+
 def cap_line(b):
     return np.interp(b[:, 2], [-0.7, 0.2, 1.2], [7.40, 7.50, 7.78])
 
@@ -353,12 +440,10 @@ def make_hair(body, look, scale):
         cap = head_piece(body, lambda b: np.minimum(hairline(b), cap_line(b) - b[:, 1] + 0.05) if look.get('cap') else hairline(b))
         if style == 'mohawk':
             # Only a strip down the middle. The sides are shaved.
-            cap = cap.clip(0.40 - np.abs(cap.base[:, 0]))
-        if style in ('curly', 'short', 'swept', 'afro', 'mohawk'):
-            cap = cap.split()
+            cap = cap.clip(0.34 - np.abs(cap.base[:, 0]))
         depth = np.clip(hairline(cap.base) / 0.55, 0, 1) ** 0.6
         if style == 'mohawk':
-            depth = np.minimum(depth, np.clip((0.40 - np.abs(cap.base[:, 0])) / 0.22, 0, 1) ** 0.7)
+            depth = np.minimum(depth, np.clip((0.34 - np.abs(cap.base[:, 0])) / 0.20, 0, 1) ** 0.6)
         n = cap.normals()
         up = step(7.6, 8.3, cap.base[:, 1])
         front = step(0.3, 1.2, cap.base[:, 2]) * up
@@ -371,7 +456,8 @@ def make_hair(body, look, scale):
                  'tied': 0.0012 * noise(cap.p * [1, .2, .2], 160),
                  'afro': 0.007 * noise(cap.p, 60) + 0.005 * noise(cap.p, 120, 2),
                  'mohawk': 0.003 * noise(cap.p * [1, .5, 1], 150)}[style]
-        cap.p = cap.p + n * ((thick + bumps) * depth * look.get('flat', 1) + 0.0015)[:, None]
+        # The edge of the hair goes just under the skin, so it never hovers over the head.
+        cap.p = cap.p + n * ((thick + bumps) * depth * look.get('flat', 1) + 0.0015 - 0.0045 * step(0.18, 0.0, depth))[:, None]
         if style == 'swept':
             cap.p[:, 1] += 0.012 * front
             cap.p[:, 2] -= 0.010 * up * depth
@@ -400,7 +486,7 @@ def make_hair(body, look, scale):
         out = {'short': .021, 'swept': .022, 'buzz': .005, 'tied': .014, 'curly': .040, 'afro': .078, 'mohawk': .006}[style]
         rim, middle = around_head(body, lambda b: 7.80 + 0.10 * (b[:, 2] - 0.3), 0.2)
         t = np.arange(48) / 48 * 2 * np.pi
-        away = 0.005 + (out - 0.005) * step(0.45, 1.25, np.minimum(t, 2 * np.pi - t))
+        away = 0.001 + (out - 0.001) * step(1.1, 1.7, np.minimum(t, 2 * np.pi - t))
         rows = [rim(t, away + deep) + [0, up, 0] for deep, up in
                 ((-0.005, -0.0125), (0.001, -0.0135), (0.0035, -0.010), (0.0045, 0), (0.0035, 0.010), (0.001, 0.0135), (-0.005, 0.0125))]
         ring = np.concatenate(rows)
@@ -411,15 +497,15 @@ def make_hair(body, look, scale):
         gap = look.get('cap_gap', 0.016)
         skin, middle = around_head(body, cap_line, 0.3)
         rim = lambda t, out=0.0: skin(t, gap + out)
-        t = np.arange(32) / 32 * 2 * np.pi
+        t = np.arange(64) / 64 * 2 * np.pi
         low, inner = rim(t), rim(t, -0.012)
         crown = top + gap + 0.004
         rows = [inner + [0, 0.004, 0]]
-        for up in np.sin(np.linspace(0, 1, 10) * np.pi / 2):
+        for up in np.sin(np.linspace(0, 1, 17) * np.pi / 2):
             in_by = max(1 - up ** 2.2, 0) ** (1 / 2.1)
             rows.append(np.stack([low[:, 0] * in_by, low[:, 1] + (crown - low[:, 1]) * up, middle + (low[:, 2] - middle) * in_by], 1))
         dome = np.concatenate(rows)
-        tris = outwards(dome, grid(11, 32, True), [0, low[:, 1].mean(), middle])
+        tris = outwards(dome, grid(18, 64, True), [0, low[:, 1].mean(), middle])
         pieces.append(('cap', loose(dome, tris, 'Head', m)))
 
         face = -1 if look['cap'] == 'back' else 1
@@ -442,7 +528,7 @@ def make_hair(body, look, scale):
         q = brim[np.array(edge)]
         if np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 2].sum() * face < 0:
             edge = [i[::-1] for i in edge]
-        pieces.append(('cap', loose(brim, tris + under + edge, 'Head', m)))
+        pieces.append(('cap', loose(brim, under + edge + tris, 'Head', m)))
     return pieces
 
 
@@ -497,19 +583,22 @@ def make_outfit(base, points, masks, look):
         if sleeve is not None:
             arm = np.where(on_arm(b) > 0, sleeve[2] - along_arm(b, sleeve), 1)
         depth = 0.42 + 0.50 * step(0.0, 0.5, z)
-        neck = np.hypot(x / 0.66, np.maximum(0, 5.66 - y) / depth) - 1
+        neck = np.hypot(x / (0.66 + 0.14 * step(5.1, 5.7, y)), np.maximum(0, 5.66 - y) / depth) - 1
         body = np.minimum(y - (0.22 if not woman else 0.40), 6.0 - y)
         if sleeve is not None:
             body = np.where((x > 1.9) & (y > 1.5), 1, body)
             depth = 0.36 + 0.24 * step(0.0, 0.5, z)
-            neck = np.hypot(x / 0.66, np.maximum(0, 5.66 - y) / depth) - 1
+            neck = np.hypot(x / (0.66 + 0.14 * step(5.1, 5.7, y)), np.maximum(0, 5.66 - y) / depth) - 1
         return np.minimum(np.minimum(arm, neck * 0.8), body)
-    body = tights.pick((np.abs(b[tights.tris][:, :, 0]) < reach).all(1)).split()
+    body = tights.pick((np.abs(b[tights.tris][:, :, 0]) < reach).all(1))
     shirt = body.clip(shirt_field(body.base))
+    close = shirt.p.copy()
     shirt.smooth(30 if not woman and sleeve is None else 8, 0.5)
+    # Straps and collars lie on the shoulders.
+    shirt.p += (close - shirt.p) * (0.85 * step(4.7, 5.2, shirt.base[:, 1]))[:, None]
     drop = step(3.6, 0.0, shirt.base[:, 1])
     n = shirt.normals()
-    out = (0.010 + (0.016 if not woman else 0.006) * drop)
+    out = 0.010 + (0.016 if not woman else 0.006) * drop - 0.005 * step(4.7, 5.3, shirt.base[:, 1])
     fold = 0.0045 * noise(shirt.p * [1, .22, 1], 22, 3) * drop
     shirt.p = shirt.p + n * (out + fold)[:, None]
     shirt.hem(0.007)
@@ -517,7 +606,7 @@ def make_outfit(base, points, masks, look):
     length = look.get('shorts', -3.4)
     def shorts_field(b):
         return np.minimum(0.62 - b[:, 1], b[:, 1] - length)
-    legs = tights.pick((np.abs(b[tights.tris][:, :, 0]) < 3.2).all(1)).split()
+    legs = tights.pick((np.abs(b[tights.tris][:, :, 0]) < 3.2).all(1))
     shorts = legs.clip(shorts_field(legs.base))
     shorts.smooth(15, 0.5)
     fall = step(-0.6, length, shorts.base[:, 1])
@@ -640,13 +729,16 @@ def paint_skin(look, p, b, light, masks):
                    + 0.5 * near(0.85, 7.17, 0.25, 0.25))
     hands = step(4.05, 4.6, x)
     colour = blend(colour, red, 0.35 * hands)
-    lips = masks[:, 0]
+    inside, corner_of_lips = mouth(b)
+    lips = np.maximum(masks[:, 0], corner_of_lips)
+    light = np.maximum(light, 0.8 * corner_of_lips * (1 - inside))
     t = np.clip((x - 0.10) / 0.42, 0, 1)
     arch = 7.445 + 0.075 * np.sin(t * 2.2) - 0.03 * t
     thick = (0.045 if look['sex'] == 'male' else 0.030) * (1 - 0.65 * t ** 2)
     brows = step(1.25, 0.65, np.abs(y - arch) / thick) * step(0.07, 0.13, x) * step(0.55, 0.47, x) * step(0.9, 1.1, z)
     lip_colour = tone * ([0.90, 0.62, 0.60] if lum > 0.45 else [0.86, 0.66, 0.66])
     colour = blend(colour, lip_colour, step(0.30, 0.62, lips) * 0.85)
+    colour = blend(colour, lip_colour * 0.35, inside)
     hair = rgb(look['hair_colour'])
     grain = 0.75 + 0.35 * noise(p * [2.2, .6, 1], 320, 4)
     colour = blend(colour, hair * 0.8, brows * np.clip(grain, 0, 1) * look.get('brow', 0.9))
@@ -656,7 +748,7 @@ def paint_skin(look, p, b, light, masks):
     if beard:
         top = np.interp(z, [0.3, 0.55, 0.8, 1.05, 1.3, 1.5], [7.20, 7.10, 6.84, 6.66, 6.60, 6.68])
         low = 6.14 + 0.38 * np.clip(1.15 - z, 0, 1)
-        jaw = step(-0.03, 0.10, top - y) * step(-0.03, 0.12, y - low) * step(0.36, 0.48, z)
+        jaw = step(-0.03, 0.10, top - y) * step(-0.03, 0.12, y - low) * step(0.36, 0.48, z) * step(0.72, 0.69, x)
         lip_top = step(0.27, 0.21, x) * step(6.66, 6.70, y) * step(6.83, 6.79, y) * step(1.3, 1.4, z)
         corner = np.exp(-((x - 0.25) / 0.045) ** 2) * step(6.80, 6.74, y) * step(6.4, 6.5, y) * step(1.2, 1.3, z)
         area = np.maximum(np.maximum(jaw, lip_top), corner) * (1 - step(0.18, 0.42, lips))
@@ -716,9 +808,60 @@ def paint_eye(look, p, centre):
     return colour * np.interp(p[:, 1] - centre[1], [-0.006, 0.002, 0.007], [1, 0.95, 0.5])[:, None]
 
 
+# ---------------------------------------------------------------- Small bumps
+
+def bump_height(kind, p, b, look):
+    """How far each spot sticks out, in metres: creases in cloth, strands of hair and the grain of skin."""
+    if kind in ('shirt', 'sleeve'):
+        # Creases pull from the shoulders and gather at the waist.
+        loose = 0.35 + 0.65 * step(4.6, 1.2, b[:, 1])
+        return (0.0040 * noise(p * [1, .45, 1] + 0.05 * noise(p, 9, 4)[:, None], 34, 7) * loose + 0.0018 * noise(p * [1, .6, 1], 80, 8) * loose
+                + 0.00012 * noise(p, 900, 9))
+    if kind == 'shorts':
+        return 0.0045 * noise(p * [1, .35, 1] + 0.04 * noise(p, 10, 4)[:, None], 34, 10) + 0.0016 * noise(p * [1, .5, 1], 85, 11)
+    if kind == 'hair':
+        flow = [1, 1, 1] if look.get('hair') in ('curly', 'afro') else [1, .22, .3]
+        return 0.0022 * noise(p * flow, 260, 3) + 0.0012 * noise(p * flow, 520, 4)
+    if kind == 'skin':
+        rough = 0.00016 * noise(p, 420, 12) + 0.00022 * noise(p, 160, 13)
+        # Tendons on the back of the hands and feet.
+        return rough
+    if kind == 'cap':
+        # Six panels sewn together.
+        q = p[:, [0, 2]] - (p[:, [0, 2]].min(0) + p[:, [0, 2]].max(0)) / 2
+        seam = np.min([np.abs(q[:, 0] * np.cos(a) + q[:, 1] * np.sin(a)) for a in np.arange(3) * np.pi / 3], 0)
+        return 0.0002 * noise(p, 500, 14) - 0.0016 * np.exp(-(seam / 0.004) ** 2)
+    if kind == 'band':
+        return 0.0003 * noise(p, 500, 14)
+    return np.zeros(len(p))
+
+
+def bump_picture(height, place, part, cover):
+    """Turns heights into the directions a game's normal map holds, at half size. Rows go up."""
+    out = np.zeros(height.shape + (3,), np.float32)
+    out[..., 2] = 1
+    for axis, channel in ((1, 0), (0, 1)):
+        ahead, behind = np.roll(height, -1, axis), np.roll(height, 1, axis)
+        far = np.linalg.norm(np.roll(place, -1, axis) - np.roll(place, 1, axis), axis=2)
+        same = cover & np.roll(cover, -1, axis) & np.roll(cover, 1, axis) & (np.roll(part, -1, axis) == part) & (np.roll(part, 1, axis) == part)
+        # A jump across the body means the two spots aren't really neighbours.
+        ok = same & (far > 1e-6) & (far < 0.03)
+        out[..., channel] = np.where(ok, -np.clip((ahead - behind) / np.maximum(far, 1e-6), -1.2, 1.2), 0)
+    h, w = height.shape
+    out = out.reshape(h // 2, 2, w // 2, 2, 3).mean((1, 3))
+    out /= np.linalg.norm(out, axis=2, keepdims=True)
+    return ((out * 0.5 + 0.5) * 255 + 0.5).astype(np.uint8)
+
+
+SHINE = {'skin': 0.40, 'shirt': 0.16, 'sleeve': 0.16, 'shorts': 0.20, 'hair': 0.42, 'eyel': 0.92, 'eyer': 0.92, 'band': 0.10, 'cap': 0.14, 'lens': 0.9, 'frame': 0.7}
+
+
 # ---------------------------------------------------------------- Putting a player together
 
-def lighten(p, uv, w, normals, part, tris, target):
+FACE, SCALP, ARM, REST = 0.15, 0.3, 0.35, 0.5
+
+
+def lighten(p, uv, w, normals, fine, tris, target):
     """Reduces the triangle count with Blender, keeping texture seams and weights."""
     import bpy
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -733,20 +876,22 @@ def lighten(p, uv, w, normals, part, tris, target):
     layer.data.foreach_set('uv', uv[tris.ravel()].astype(np.float32).ravel())
     ob = bpy.data.objects.new('m', mesh)
     bpy.context.collection.objects.link(ob)
-    # Faces keep more detail than legs.
-    group = ob.vertex_groups.new(name='keep')
-    face = (p[:, 2] > np.quantile(p[:, 2][w[:, BONES.index('Head')] > 0.5], 0.45)) & (w[:, BONES.index('Head')] > 0.5)
-    keep = np.where(face, 0.35, 1.0)[first]
-    # Texture seams on skin and the printed shirt hold their shape.
-    keep[np.bincount(back.ravel()) > 1] = 0.0
-    keep = np.where(uv[first][:, 1] * (uv[first][:, 0] > 0.5) > 0.55, keep * 0.5, keep)
-    hair = (uv[first][:, 0] > 0.5) & (uv[first][:, 1] < 0.25)
-    keep = np.where(hair, keep * 0.45, keep)
-    for i, keep in enumerate(keep):
-        group.add([i], float(keep), 'REPLACE')
+    # Points that may go, from 0 to 1. At 1 Blender stops caring about the shape, so nothing gets near that. Heads and hands keep the most.
+    group = ob.vertex_groups.new(name='go')
+    share = lambda *names: w[:, [BONES.index(n) for n in names]].sum(1)
+    head = share('Head')
+    front = (p[:, 2] > np.quantile(p[:, 2][head > 0.5], 0.45)) if (head > 0.5).any() else head > 1
+    arm = share(*(b + s for b in ('Clavicle', 'Shoulder', 'UpperArm', 'Forearm', 'Wrist', 'Hand', 'Fingers', 'Thumb') for s in 'LR'))
+    go = np.where(head > 0.5, np.where(front, FACE, SCALP), np.where(arm > 0.4, ARM, REST))[first]
+    # The shirt holds the number, so its texture mustn't slip.
+    go = np.where((uv[first][:, 0] > 0.5) & (uv[first][:, 1] > 0.55), go * 0.7, go)
+    # Texture seams hold their shape, and at 0 nothing goes at all.
+    go[(np.bincount(back.ravel()) > 1) | fine[first]] = 0
+    for i, amount in enumerate(go):
+        group.add([i], float(amount), 'REPLACE')
     modifier = ob.modifiers.new('d', 'DECIMATE')
     modifier.ratio = min(1, target / len(tris))
-    modifier.vertex_group = 'keep'
+    modifier.vertex_group = 'go'
     modifier.use_collapse_triangulate = True
     done = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     done.calc_loop_triangles()
@@ -759,8 +904,44 @@ def lighten(p, uv, w, normals, part, tris, target):
     points = q[unique[:, 0].astype(int)]
     # Match on place and texture position together, so a sleeve never borrows from the arm under it.
     tree = cKDTree(np.concatenate([p, uv * 0.6], 1))
-    _, near = tree.query(np.concatenate([points, unique[:, 1:] * 0.6], 1))
-    return points, unique[:, 1:], w[near], normals[near], back.ravel().reshape(-1, 3)
+    far, near = tree.query(np.concatenate([points, unique[:, 1:] * 0.6], 1), k=12)
+    # The inside of the cloth is right behind the outside, so only match points that face the same way.
+    out = back.ravel().reshape(-1, 3)
+    a, b, c = (points[out[:, i]] for i in range(3))
+    turn = np.cross(b - a, c - a)
+    facing = np.stack([np.bincount(out.ravel(), np.repeat(turn[:, i], 3), len(points)) for i in range(3)], 1)
+    facing /= np.maximum(np.linalg.norm(facing, axis=1, keepdims=True), 1e-12)
+    wrong = (normals[near] * facing[:, None]).sum(2) < 0.1
+    pick = np.argmin(far + wrong * 10 + near * 1e-9, 1)
+    near = near[np.arange(len(near)), pick]
+    return points, unique[:, 1:], w[near], normals[near], out
+
+
+def together(final, normals, target):
+    """Joins the pieces. Hats and glasses are simple already, so only the rest is reduced."""
+    def join(some):
+        offset, tris = 0, []
+        for (_, x), _ in some:
+            tris.append(x.tris + offset)
+            offset += len(x.p)
+        get = lambda k: np.concatenate([getattr(x, k) for (_, x), _ in some])
+        return get('p'), get('uv'), get('w'), np.concatenate([n for _, n in some]), np.concatenate(tris)
+    simple = [x for x in zip(final, normals) if x[0][0] in ('cap', 'band', 'lens', 'frame')]
+    rich = [x for x in zip(final, normals) if x[0][0] not in ('cap', 'band', 'lens', 'frame')]
+    out = []
+    if rich:
+        p, uv, w, n, tris = join(rich)
+        # Ears and mouths are small but full of curves.
+        base = np.concatenate([x.base for (_, x), _ in rich])
+        fine = (np.abs(base[:, 0]) > 0.70) & (np.abs(base[:, 0]) < 0.95) & (base[:, 1] > 6.75) & (base[:, 1] < 7.6) & (base[:, 2] < 0.70) & (base[:, 2] > 0.2)
+        fine |= (np.abs(base[:, 0]) < 0.4) & (base[:, 1] > 6.5) & (base[:, 1] < 6.95) & (base[:, 2] > 1.38)
+        fine &= np.concatenate([np.full(len(x.p), kind == 'skin') for (kind, x), _ in rich])
+        out.append(lighten(p, uv, w, n, fine, tris, target))
+    if simple:
+        out.append(join(simple))
+    if len(out) == 1:
+        return out[0]
+    return (*(np.concatenate(x) for x in list(zip(*out))[:4]), np.concatenate([out[0][4], out[1][4] + len(out[0][0])]))
 
 
 def build(base, look, folder):
@@ -822,7 +1003,8 @@ def build(base, look, folder):
         elif kind == 'hair':
             x = lay_around(x, head_middle, (0.505, 0.005 + 0.12 * (x.base[0, 0] < -90), 0.745, 0.12 + 0.12 * (x.base[0, 0] < -90)), polar=x.p[:, 1].mean())
         elif kind == 'cap':
-            j = x.base[0, 0] < -90
+            # The crown comes first, then the brim. Each has its own area, or the brim's shade would show on the crown.
+            j = any(k == 'cap' for k, _ in final)
             x = lay_around(x, head_middle, (0.755 + 0.12 * j, 0.005, 0.87 + 0.12 * j, 0.12), polar=x.p[:, 1].mean() - 0.03)
         elif kind == 'band':
             j = x.base[0, 0] < -90
@@ -848,7 +1030,7 @@ def build(base, look, folder):
         if kind not in ('lens', 'frame'):
             paint_values(x, np.concatenate([x.p, x.base, sky[:, None], x.masks], 1), values, cover, part, i)
         kinds.append(kind)
-    image = np.zeros((SIZE, width, 3))
+    image, height = np.zeros((SIZE, width, 4)), np.zeros((SIZE, width), np.float32)
     for i, kind in enumerate(kinds):
         here = cover & (part == i)
         if not here.any():
@@ -874,21 +1056,23 @@ def build(base, look, folder):
             c = paint_eye(look, p, eyes[0 if kind == 'eyel' else 1])
         else:
             c = rgb(look.get('accent', '#f4f4f0')) * (0.5 + 0.5 * sky)[:, None]
-        image[here] = c
+        shine = np.full(len(p), SHINE[kind])
+        if kind == 'skin':
+            # Damp lips, an oily nose and forehead, and rough soles.
+            shine = shine + 0.18 * step(0.3, 0.6, m[:, 0]) + 0.10 * step(1.25, 1.55, b[:, 2]) * step(6.4, 6.8, b[:, 1]) + 0.05 * noise(p, 60, 5)
+            shine = np.where(step(0.0, 0.10, hairline(b)) * step(6.4, 6.6, b[:, 1]) > 0.5, 0.25, shine)
+        image[here] = np.concatenate([c, shine[:, None]], 1)
+        height[here] = bump_height(kind, p, b, look)
     # Stretch colours past the edges of each area, so no background leaks in from far away.
     near = ndimage.distance_transform_edt(~cover, return_distances=False, return_indices=True)
     image = image[near[0], near[1]]
     lens = int(0.25 * SIZE)
-    image[lens - 7:lens + 7, int(0.8745 * width):int(0.8775 * width)] = rgb('#14181d')
+    image[lens - 7:lens + 7, int(0.8745 * width):int(0.8775 * width)] = [*rgb('#14181d'), SHINE['lens']]
+    bumps = Image.fromarray(bump_picture(height, values[..., :3], part, cover)[::-1])
     picture = Image.fromarray((np.clip(image[::-1], 0, 1) * 255 + 0.5).astype(np.uint8))
 
-    offset, tris = 0, []
-    for _, x in final:
-        tris.append(x.tris + offset)
-        offset += len(x.p)
-    join = lambda k: np.concatenate([getattr(x, k) for _, x in final])
-    before = sum(map(len, tris))
-    p, uv, w, normal, tris = lighten(join('p'), join('uv'), join('w'), np.concatenate(normals), None, np.concatenate(tris), TRIANGLES)
+    before = sum(len(x.tris) for _, x in final)
+    p, uv, w, normal, tris = together(final, normals, TRIANGLES)
 
     def at(name):
         return joint[name + '____head']
@@ -896,8 +1080,7 @@ def build(base, look, folder):
         return (at(name + '.L') + at(name + '.R')) / 2
     bones = {'Pelvis': middle('upperleg01'), 'Spine': at('spine04'), 'Chest': at('spine02'), 'Neck': at('neck01'), 'Head': at('head')}
     for s in 'LR':
-        for bone, name in (('Clavicle', 'clavicle'), ('UpperArm', 'upperarm01'), ('Forearm', 'lowerarm01'), ('Hand', 'wrist'),
-                           ('Fingers', 'finger3-1'), ('Thigh', 'upperleg01'), ('Shin', 'lowerleg01'), ('Foot', 'foot')):
+        for bone, name in JOINTS.items():
             bones[bone + s] = at(f'{name}.{s}')
     rest = np.array([bones[b] for b in BONES])
 
@@ -918,6 +1101,7 @@ def build(base, look, folder):
     data = io.BytesIO()
     picture.save(data, 'PNG')
     (folder / f"{look['id']}-texture.bytes").write_bytes(data.getvalue())
+    bumps.save(folder / f"{look['id']}-bumps.bytes", 'PNG')
     print(f"{look['id']}: {len(p)} points, {len(tris)} triangles (from {before}), texture {len(data.getvalue()) // 1024} KB")
 
 
