@@ -14,7 +14,7 @@ namespace Volleyball.Places
         public static readonly Paint
             PalmBark = new Paint { Picture = "palm_bark", Bumps = 1 },
             OakBark = new Paint { Picture = "oak_bark", Bumps = 1 },
-            JungleBark = new Paint { Picture = "jungle_bark", Bumps = 1 },
+            JungleBark = new Paint { Picture = "jungle_bark", Bumps = 1, Tint = new Vector3(1.6f, 1.5f, 1.4f) },
             Coconut = new Paint { Tint = new Vector3(0.34f, 0.36f, 0.14f), Shine = 0.3f },
             PalmLeaf = Leaf("palm_leaf", 0.10f, 0.55f, null, 0.42f),
             Fern = Leaf("fern", 0.03f, 0.5f),
@@ -23,7 +23,7 @@ namespace Volleyball.Places
             Bush = Leaf("bush", 0.03f, 0.45f, null, 0.35f),
             Hibiscus = Leaf("hibiscus", 0.03f, 0.45f, null, 0.35f),
             OakLeaves = Leaf("oak_leaves", 0.05f, 0.6f),
-            GoldLeaves = Leaf("oak_leaves", 0.05f, 0.7f, new Vector3(2.0f, 1.10f, 0.55f)),
+            GoldLeaves = Leaf("oak_leaves", 0.05f, 0.7f, new Vector3(2.7f, 1.12f, 0.45f)),
             JungleLeaves = Leaf("jungle_leaves", 0.05f, 0.5f, null, 0.4f),
             Tuft = Leaf("tuft", 0.05f, 0.5f),
             DuneGrass = Leaf("dune_grass", 0.07f, 0.5f),

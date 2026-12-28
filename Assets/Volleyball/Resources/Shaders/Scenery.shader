@@ -103,7 +103,7 @@ Shader "Volleyball/Scenery"
                     alpha = saturate((alpha - 0.42) / max(fwidth(alpha), 0.0001) + 0.5);
                     clip(alpha - 0.01);
                 #elif _FLOW
-                    alpha = picture.a;
+                    alpha = picture.a * _Tint.w;
                 #endif
 
                 half3 albedo = picture.rgb * input.color;
@@ -123,7 +123,7 @@ Shader "Volleyball/Scenery"
                     half3 prints = SAMPLE_TEXTURE2D(_Prints, sampler_Prints, input.at.xz / 36 + 0.5).rgb;
                     half shown = saturate(17.8 - max(inside.x, inside.y));
                     prints = lerp(half3(0.5, 0.5, 0.5), prints, shown);
-                    albedo *= 1 + (prints.b - 0.5) * 0.9;
+                    albedo *= 1 + (prints.b - 0.5) * 0.65;
                     normal = normalize(normal + float3(prints.r - 0.5, 0, prints.g - 0.5) * 1.3);
                 #endif
 
@@ -147,6 +147,10 @@ Shader "Volleyball/Scenery"
                     half rim = (0.04 + 0.5 * pow(1 - saturate(dot(normal, view)), 5)) * _Shine;
                     color += sun.color * (spec * 0.12) + SampleSH(reflect(-view, normal)) * rim;
                 }
+                #if _FLOW
+                    // Beams of light are added on top of what's behind them, so mist would count twice.
+                    if (_Tint.w < 1) return half4(color, alpha);
+                #endif
                 return half4(AddFog(color, input.at), alpha);
             }
             ENDHLSL

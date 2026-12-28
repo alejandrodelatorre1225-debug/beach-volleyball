@@ -131,3 +131,12 @@ def waterfall(wide=256, high=1024):
     alpha = np.clip(smooth(0.26, 0.50, body) * (0.55 + 0.45 * side) - (1 - side) * smooth(0.60, 0.40, body), 0, 1)
     color = mix((0.55, 0.70, 0.74), (0.96, 0.99, 1.0), smooth(0.35, 0.68, body + (drops - 0.5) * 0.35))
     return np.concatenate([color, alpha[..., None]], -1)
+
+
+def shaft(wide=128, high=256):
+    """A beam of sunlight in misty air. It fades out at every edge."""
+    v, u = np.mgrid[0:high, 0:wide].astype(np.float32)
+    u, v = (u + 0.5) / wide, 1 - (v + 0.5) / high
+    beams = 0.45 + 0.55 * layered(u, v * 0.02, 9, 2, 12)
+    alpha = beams * smooth(0.0, 0.35, u) * smooth(1.0, 0.65, u) * smooth(0.0, 0.55, v) * smooth(1.0, 0.82, v)
+    return np.concatenate([np.ones((high, wide, 3), np.float32), alpha[..., None].astype(np.float32)], -1)

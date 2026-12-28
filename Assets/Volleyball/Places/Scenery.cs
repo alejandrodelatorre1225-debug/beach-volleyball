@@ -22,6 +22,8 @@ namespace Volleyball.Places
         public bool Prints;
         /// <summary>How fast the picture runs, for falling water.</summary>
         public float Flow;
+        /// <summary>How solid falling water and beams of light look.</summary>
+        public float Solid = 1;
     }
 
     /// <summary>One shape in the scene, already standing where it belongs.</summary>

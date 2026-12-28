@@ -51,7 +51,7 @@ namespace Volleyball.Places
                 Sky = "sky_beach",
                 Sun = Vector3.Normalize(new Vector3(0.42f, 0.66f, -0.40f)), SunColor = new Vector3(1f, 0.945f, 0.82f), SunPower = 1.75f,
                 Above = new Vector3(0.44f, 0.62f, 0.86f), Around = new Vector3(0.56f, 0.62f, 0.62f), Below = new Vector3(0.52f, 0.44f, 0.32f),
-                Fog = new Vector3(0.68f, 0.87f, 0.95f), FogFrom = 55, FogTo = 900, Saturation = 20
+                Fog = new Vector3(0.68f, 0.87f, 0.95f), FogFrom = 55, FogTo = 900, Saturation = 30, Contrast = 12
             };
             var b = new Builder(12);
 
@@ -66,8 +66,8 @@ namespace Volleyball.Places
             Add(place, "Sand", Sand, Land(Height, new Vector2(-62, -44), new Vector2(62, 56), 124, 100, 3, SandTint));
             Add(place, "Far sand", Sand, Land(Height, new Vector2(-190, -44), new Vector2(-62, 110), 48, 58, 3, SandTint));
             Add(place, "Far sand", Sand, Land(Height, new Vector2(62, -60), new Vector2(150, 40), 30, 34, 3, SandTint));
-            Add(place, "Undergrowth", Turf, Land(Height, new Vector2(-120, -44), new Vector2(-18, 74), 68, 78, 3, (x, z) => Gray(0.62f + 0.42f * Noise.Layered(x * 0.12f, z * 0.12f, 3, 9)),
-                (x, z) => ForestEdge(x, z) > 0 && OutToSea(x, z) < -9, 0.05f));
+            Add(place, "Undergrowth", Turf, Trim(Land(Height, new Vector2(-120, -44), new Vector2(-18, 74), 68, 78, 3, (x, z) => Gray(0.62f + 0.42f * Noise.Layered(x * 0.12f, z * 0.12f, 3, 9)),
+                null, 0.05f), p => Math.Min(ForestEdge(p.X, p.Z), -9 - OutToSea(p.X, p.Z))));
 
             Palms(b);
             Undergrowth(b);
@@ -101,8 +101,8 @@ namespace Volleyball.Places
             Plant(15.8f, 17.2f, 8.6f, 4.4f, 1.9f);
             Plant(18.6f, 14.6f, 7.2f, 2.4f, 2.4f);
             Plant(22.5f, 19.0f, 9.4f, 3.6f, 1.5f);
-            Plant(9.8f, -17.5f, 8.4f, 2.4f, 1.9f);
-            Plant(-9.4f, -18.0f, 8.8f, 1.8f, 1.2f);
+            Plant(13.5f, -20.5f, 8.4f, 2.4f, 0.9f);
+            Plant(-12.5f, -19.0f, 8.8f, 1.8f, 1.9f);
             for (int tries = 0; tries < 900 && spots.Count < 62; tries++)
             {
                 var p = new Vector2(-b.Range(16, 72), b.Range(-34, 44));
@@ -110,11 +110,11 @@ namespace Volleyball.Places
                 if (OutToSea(p.X, p.Y) > -8 || !Free(p, p.X > -30 ? 3.6f : 4.6f) || p.X > -31 && p.X < -17 && (Math.Abs(p.Y + 5.5f) < 4.2f || Math.Abs(p.Y - 6.5f) < 4.2f)) continue;
                 Plant(p.X, p.Y, b.Range(6.5f, 11), b.Range(0.6f, 3.4f), b.Range(-0.9f, 0.9f));
             }
-            for (int i = 0; i < 26; i++)
+            for (int i = 0; i < 48; i++)
             {
-                // Along the far side of the bay, and behind the camera at the side.
-                bool bay = i < 18;
-                float x = bay ? b.Range(-165, -72) : b.Range(26, 60), z = bay ? ShoreAt(x) - b.Range(9, 24) : b.Range(-14, ShoreAt(x) - 9);
+                // Along the far side of the bay, and behind both cameras.
+                bool bay = i < 18, back = i >= 30;
+                float x = bay ? b.Range(-165, -72) : back ? b.Range(-14, 62) : b.Range(27, 60), z = bay ? ShoreAt(x) - b.Range(9, 24) : back ? b.Range(-42, -24) : b.Range(-22, ShoreAt(x) - 9);
                 if (!Free(new Vector2(x, z), 4) || OutToSea(x, z) > -7) continue;
                 Plant(x, z, b.Range(7, 11), b.Range(0.5f, 3), b.Range(0, 6));
             }
@@ -135,12 +135,22 @@ namespace Volleyball.Places
                 else if (kind < 0.86) Plants.Rosette(b, Plants.Fern, at, 11, b.Range(1.0f, 1.5f), 0.48f, 0.9f, 1.4f);
                 else Plants.Grass(b, Plants.Tuft, at, b.Range(0.5f, 1.0f));
             }
+            // Bushes close the view behind the cameras.
+            for (int i = 0; i < 90; i++)
+            {
+                float x = b.Range(-16, 60), z = b.Range(-43, -26);
+                if (i % 3 == 0) (x, z) = (b.Range(34, 60), b.Range(-30, 8));
+                if (OutToSea(x, z) > -8) continue;
+                if (i % 4 == 0) Plants.Shrub(b, Plants.Hibiscus, On(x, z), b.Range(1.0f, 1.9f));
+                else if (i % 4 == 1) Plants.Rosette(b, Plants.Banana, On(x, z), 8, b.Range(1.8f, 2.6f), 0.62f, 1.15f, 1.3f, b.Range(0.8f, 1.8f));
+                else Plants.Shrub(b, Plants.Bush, On(x, z), b.Range(1.2f, 2.8f), 18);
+            }
             // Grass on the low dunes in view of both cameras.
             for (int i = 0; i < 150; i++)
             {
-                float x = b.Random.Next(3) == 0 ? b.Range(13, 40) : -b.Range(11, 26), z = b.Range(-26, 22);
+                float x = b.Random.Next(3) == 0 ? b.Range(24, 46) : -b.Range(11, 26), z = b.Range(-26, 22);
                 float clump = Noise.Smooth(x * 0.22f, z * 0.22f, 14);
-                if (clump < 0.54f || OutToSea(x, z) > -7 || x > 0 && z < 14 && x < 24) continue;
+                if (clump < 0.54f || OutToSea(x, z) > -7) continue;
                 for (int k = 0; k < 3; k++) Plants.Grass(b, Plants.DuneGrass, On(x + b.Range(-0.7f, 0.7f), z + b.Range(-0.7f, 0.7f)), b.Range(0.4f, 0.9f));
             }
         }

@@ -459,7 +459,7 @@ namespace Volleyball.Screens
         void DrawSettings(ISurface surface)
         {
             // The court that is chosen shows behind this page.
-            surface.Box(SettingsX - 70, -2000, SettingsWidth + 140, 5080, 0, new Tint(0x07182B, 0.80f));
+            surface.Box(SettingsX - 70, -2000, SettingsWidth + 140, 5080, 0, new Tint(0x07182B, 0.90f));
             Look.Title(surface, "Match settings", $"{Setup.Card(0).ShortName} and {Setup.Card(1).ShortName} against {Setup.Card(2).ShortName} and {Setup.Card(3).ShortName}", SettingsX, 150);
             for (int i = 0; i < RowCount; i++)
             {

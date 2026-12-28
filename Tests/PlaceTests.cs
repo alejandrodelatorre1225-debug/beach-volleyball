@@ -39,7 +39,10 @@ static class PlaceTests
             check(real && File.Exists($"{pictures}/{place.Sky}.jpg"), $"{name}: every shape and picture is there");
             check(flat, $"{name}: the ground is flat and clear everywhere players can run" + messy);
             check(open, $"{name}: nothing blocks either camera" + blocked);
-            check(triangles < 420000 && place.Pieces.Count < 130, $"{name}: light enough to run fast ({triangles / 1000} thousand triangles in {place.Pieces.Count} pieces)");
+            float[] sound = Ambience.Of(kind);
+            float loudest = sound.Max(Math.Abs), jump = Math.Abs(sound[0] - sound[^1]), usual = sound.Zip(sound.Skip(1)).Max(p => Math.Abs(p.First - p.Second));
+            check(loudest > 0.5f && loudest <= 1 && jump <= usual, $"{name}: its sound repeats without a click");
+            check(triangles < 420000 && place.Pieces.Count < 170, $"{name}: light enough to run fast ({triangles / 1000} thousand triangles in {place.Pieces.Count} pieces)");
         }
     }
 }

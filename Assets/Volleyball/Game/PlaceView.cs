@@ -172,7 +172,7 @@ namespace Volleyball.Game
             System.Numerics.Vector3 tint = paint.Tint;
             if (paint.Picture != null) material.SetTexture("_Picture", Picture(paint.Picture));
             else tint = new System.Numerics.Vector3(Linear(tint.X), Linear(tint.Y), Linear(tint.Z));
-            material.SetVector("_Tint", new Vector4(tint.X, tint.Y, tint.Z, 1));
+            material.SetVector("_Tint", new Vector4(tint.X, tint.Y, tint.Z, paint.Solid));
             material.SetFloat("_Shine", paint.Shine);
             material.SetFloat("_Glow", paint.Glow);
             material.SetFloat("_Wind", paint.Wind);
@@ -199,7 +199,7 @@ namespace Volleyball.Game
                 material.EnableKeyword("_FLOW");
                 material.SetFloat("_Flow", paint.Flow);
                 material.SetFloat("_From", (float)BlendMode.SrcAlpha);
-                material.SetFloat("_To", (float)BlendMode.OneMinusSrcAlpha);
+                material.SetFloat("_To", (float)(paint.Solid < 1 ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
                 material.SetFloat("_Depth", 0);
                 material.SetFloat("_Cull", (float)CullMode.Off);
                 material.renderQueue = (int)RenderQueue.Transparent;

@@ -240,6 +240,13 @@ namespace Volleyball.Game
                     yield return Picture(folder, $"{name}-look-{i}");
                 }
                 lookFrom = null;
+                // The side view at full size is the most the graphics card has to do.
+                int width = Screen.width, height = Screen.height;
+                Screen.SetResolution(Display.main.systemWidth, Display.main.systemHeight, FullScreenMode.FullScreenWindow);
+                yield return new WaitForSeconds(1.5f);
+                yield return Measure($"{name} from the side in full screen, {Screen.width} x {Screen.height}", report);
+                Screen.SetResolution(width, height, FullScreenMode.Windowed);
+                yield return new WaitForSeconds(1);
                 File.WriteAllText(Path.Combine(folder, "speed.txt"), report.ToString());
                 OpenTitle();
             }

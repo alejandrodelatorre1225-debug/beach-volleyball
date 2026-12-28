@@ -36,7 +36,7 @@ PICTURES = {
     'oak_leaves': plants.cluster, 'bush': lambda: plants.cluster(**BUSH), 'hibiscus': lambda: plants.cluster(**BUSH, flowers=11),
     'jungle_leaves': lambda: plants.cluster(seed=46, count=420, long=(90, 170), wide=0.36, tints=((28, 74, 24), (86, 140, 44)), shape=0.7),
     'tuft': plants.tuft, 'dune_grass': lambda: plants.tuft(seed=55, count=90, tints=((92, 112, 50), (186, 182, 112)), wide=6.5, spread=0.8),
-    'window': buildings.window, 'door': buildings.door, 'clock': buildings.clock, 'banner': buildings.banner, 'waterfall': buildings.waterfall,
+    'window': buildings.window, 'door': buildings.door, 'clock': buildings.clock, 'banner': buildings.banner, 'waterfall': buildings.waterfall, 'shaft': buildings.shaft,
 }
 
 

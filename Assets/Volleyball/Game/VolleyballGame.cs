@@ -75,6 +75,7 @@ namespace Volleyball.Game
             // One picture for each time the screen refreshes. Anything else makes movement stutter.
             QualitySettings.vSyncCount = 1;
             BuildCamera();
+            sounds = new Sounds(gameObject);
             court = new CourtView(transform);
             place = new PlaceView(transform);
             place.Changed += UsePlace;
@@ -82,7 +83,6 @@ namespace Volleyball.Game
             place.Show(menu.Setup.Place);
             place.Finish();
             BuildBall();
-            sounds = new Sounds(gameObject);
             screen = new ScreenView(transform);
             BuiltPlayers.LoadAll();
             menu.ListPlayers();
@@ -191,6 +191,7 @@ namespace Volleyball.Game
         void UsePlace()
         {
             court.Paint(place.Scenery);
+            sounds.Surround(place.Kind);
             colors.postExposure.Override(place.Scenery.Exposure);
             colors.contrast.Override(place.Scenery.Contrast);
             colors.saturation.Override(place.Scenery.Saturation);
@@ -474,6 +475,7 @@ namespace Volleyball.Game
         {
             float step = state == State.Paused ? 0 : Time.deltaTime;
             place.Update();
+            sounds.Update();
             UpdateShownPlayer();
             bool showing = shownView != null;
             // The match moves in steps, and pictures come at other times. Drawing the moment in between keeps movement even.

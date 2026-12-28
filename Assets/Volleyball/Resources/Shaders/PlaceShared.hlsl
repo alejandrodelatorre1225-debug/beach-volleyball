@@ -12,7 +12,7 @@ float4 _PlaceGust;          // which way the wind blows, and in W how hard
 half3 AddFog(half3 color, float3 at)
 {
     float range = saturate((distance(at, _WorldSpaceCameraPos) - _PlaceFogRange.x) / (_PlaceFogRange.y - _PlaceFogRange.x));
-    return lerp(color, _PlaceFog.rgb, (1 - (1 - range) * (1 - range)) * _PlaceFog.w);
+    return lerp(color, _PlaceFog.rgb, range * _PlaceFog.w);
 }
 
 /// How far the wind has pushed something. Neighbours move together, and leaves flutter a little on top.

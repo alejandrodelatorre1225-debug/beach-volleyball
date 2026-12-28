@@ -71,7 +71,7 @@ Shader "Volleyball/Sea"
                 float3 normal = normalize(float3(lean.x, 1, lean.y));
 
                 float3 view = normalize(_WorldSpaceCameraPos - input.at);
-                half mirror = min(0.02 + 0.98 * pow(1 - saturate(dot(normal, view)), 5), 0.62);
+                half mirror = min(0.02 + 0.98 * pow(1 - saturate(dot(normal, view)), 5), 0.45);
                 float3 away = reflect(-view, normal);
                 away.y = abs(away.y);
                 half3 sky = lerp(_Horizon.rgb, _High.rgb, smoothstep(0, 0.75, away.y));
