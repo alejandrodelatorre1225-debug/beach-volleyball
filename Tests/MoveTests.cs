@@ -247,7 +247,7 @@ static class MoveTests
         check(usual < fine + 0.01, $"with usual timing the jump serve is at least as good as the skyball (jump {fine:P1}, skyball {usual:P1})");
         check(fine > Won(ServeKind.Standing, 0.05f) + 0.01, "with usual timing the jump serve is a little better than the standing one");
         double safe = Won(ServeKind.Standing, 0.13f), fast = Won(ServeKind.Jump, 0.13f), wild = Won(ServeKind.Sky, 0.13f);
-        check(wild < safe - 0.01 && wild < fast - 0.01 && safe > fast, $"with shaky timing the standing serve is best and the skyball worst (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
+        check(wild < safe - 0.01 && wild < fast - 0.01 && safe > fast + 0.02, $"with shaky timing the standing serve is best and the skyball worst (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
         check(Serves(ServeKind.Sky, 0.3f, 3000).missed > Serves(ServeKind.Standing, 0.3f, 3000).missed + 0.03, "a skyball with sloppy timing is missed more often");
     }
 

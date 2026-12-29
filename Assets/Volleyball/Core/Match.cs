@@ -519,7 +519,11 @@ namespace Volleyball.Core
                 Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(aim, scatter * (serveGrade == Grade.Perfect ? 2.3f : 2.3f * SkyMiss)), apex);
             }
             else if (Server.Serve == ServeKind.Jump)
-                Ball.Spin(Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * 1.45f), speed * 1.28f, 0.10f + 1.2f * NetError(serveGrade, stats), pull), pull);
+            {
+                // Swinging this hard at the wrong moment goes wild, so shaky timing is better off with a standing serve.
+                (float wild, float net) = serveGrade == Grade.Bad ? (2.4f, 2.2f) : serveGrade == Grade.Okay ? (2.1f, 1.8f) : (1.45f, 1.2f);
+                Ball.Spin(Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * wild), speed * 1.28f, 0.10f + net * NetError(serveGrade, stats), pull), pull);
+            }
             else
                 Ball.Spin(Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter), speed, 0.2f + NetError(serveGrade, stats), pull), pull);
             // Topspin makes a jump serve dip, and a skyball drops out of the sun. Only a well-timed one does it properly.
