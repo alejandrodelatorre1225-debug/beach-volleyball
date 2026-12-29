@@ -6,6 +6,11 @@ Play the computer, team up with a friend, or play against them. Use a PS5 contro
 
 ![A rally](docs/rally.webp)
 
+**Worth a look in the code**
+- **Balance by simulation.** The rules run without Unity, so the [tests](Tests) play thousands of points to check that good timing and better ratings win, and that a harder serve is worth the risk.
+- **It hunts its own bugs.** The [bug hunter](Tests/HuntTests.cs) plays whole matches with good, sloppy and random button presses, and presses random menu buttons.
+- **A phone as a controller, with no app.** A small [web server](Assets/Volleyball/Phone/PhoneServer.cs) written on plain sockets sends the page to the phone and reads its presses over a WebSocket.
+
 | | |
 |---|---|
 | ![The Fiji beach](docs/beach.jpg) | ![The college campus](docs/campus.jpg) |
@@ -95,3 +100,8 @@ Run the tests with `dotnet run -c Release` in `Tests` (needs .NET 8).
 Player bodies start from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, which is public domain (CC0). Outfits, hair, textures and everything else were made for this game.
 
 How the players walk and run comes from recordings of real people. The data used in this project was obtained from [mocap.cs.cmu.edu](https://mocap.cs.cmu.edu/). The database was created with funding from NSF EIA-0196217. `Tools/Motion/steps.py` turns it into `Core/Strides.cs`.
+
+Designed, directed and play-tested by Alejandro. I set the gameplay, controls and serve balance, and used AI coding tools for the implementation.
+
+## License
+There is no open source license. You're welcome to read the code, but please ask before reusing it. The MakeHuman base mesh and the motion recordings keep their own terms.
