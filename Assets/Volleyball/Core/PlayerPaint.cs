@@ -99,6 +99,13 @@ namespace Volleyball.Core
                 for (int x = 0; x < width; x++)
                 {
                     int i = (y * width + x) * 4;
+                    // Everywhere but on the shirt, the colour only depends on the stored one, and about half the time that's the same as next door.
+                    if (x > 0 && x != half && (x < half || y < shirtFrom)
+                        && from[i] == from[i - 4] && from[i + 1] == from[i - 3] && from[i + 2] == from[i - 2] && from[i + 3] == from[i - 1])
+                    {
+                        (to[i], to[i + 1], to[i + 2], to[i + 3]) = (to[i - 4], to[i - 3], to[i - 2], to[i - 1]);
+                        continue;
+                    }
                     float r = from[i] / 255f, g = from[i + 1] / 255f, b = from[i + 2] / 255f, a = from[i + 3] / 255f;
                     Vector3 c;
                     float shine;
