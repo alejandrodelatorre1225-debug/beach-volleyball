@@ -53,6 +53,9 @@ namespace Volleyball.Core
         /// <summary>Where a perfectly timed hit or serve would land.</summary>
         public Vector3 AimSpot { get; private set; }
         public HitKind Shot { get; private set; }
+        /// <summary>The size of the timing window for the pass, set or hit the person is about to make, for the green zone.</summary>
+        public float Window => Active.IsLoadingAttack ? Match.HitWindow(Active, Shot) : match.PassWindow(Active, pressed);
+        PlayerInput pressed;
         /// <summary>How hard the player runs to the ball when the stick is let go. 0 turns the help off.</summary>
         public float RunAssist = 0.85f;
 
@@ -122,7 +125,7 @@ namespace Volleyball.Core
             var aim = new Vector2(stick.X, stick.Y * forward);
             bool attackHeld = ChooseShot(pad, aim);
             AimSpot = match.Phase == Phase.Serving ? Match.AimPoint(team, aim) : Match.HitTarget(Active, Shot, aim);
-            return new PlayerInput
+            return pressed = new PlayerInput
             {
                 Move = move,
                 Aim = aim,
@@ -180,6 +183,8 @@ namespace Volleyball.Core
                 if (match.Server.Team == team && !OnePlayer) Active = match.Server;
             }
             wasServing = serving;
+            // Once the ball is tossed, whoever threw it finishes the serve.
+            if (serving && (Active.Pose == Pose.ServeLoad || Active.Pose == Pose.Serve)) return;
 
             if (OnePlayer && Own != null)
             {

@@ -515,7 +515,7 @@ namespace Volleyball.Core
             falling = -p.VerticalSpeed;
 
             Vector3 footL = body.FootL, footR = body.FootR, footSpeedL = bodySpeed.FootL, footSpeedR = bodySpeed.FootR;
-            Vector3 handBefore = body.Left;
+            Vector3 handBefore = body.Left, rightBefore = body.Right;
             Chase(ref body, ref bodySpeed, shape, shapeSpeed, speed, dt);
             Chase(ref footL, ref footSpeedL, shape.FootL, shapeSpeed.FootL, footSpeed, dt);
             Chase(ref footR, ref footSpeedR, shape.FootR, shapeSpeed.FootR, footSpeed, dt);
@@ -528,7 +528,14 @@ namespace Volleyball.Core
                 body.Left = near - new Vector3(0, 0.12f, 0);
                 if (dt > 0) bodySpeed.Left = p.Pose == Pose.ServeReady ? Vector3.Zero : (body.Left - handBefore) / dt;
             }
-            if (motion == null) TouchBall(near, handBefore, dt);
+            if (motion == null)
+            {
+                TouchBall(near, handBefore, dt);
+                // Arms are heavy: however late the ball or the dive comes, they need a moment to get going.
+                body.Left = Heavy(handBefore, body.Left, handSpeedL, dt);
+                body.Right = Heavy(rightBefore, body.Right, handSpeedR, dt);
+            }
+            if (dt > 0) (handSpeedL, handSpeedR) = ((body.Left - handBefore) / dt, (body.Right - rightBefore) / dt);
             hop += (wantHop - hop) * Blend(22, dt);
 
             // Eyes on the ball.
@@ -714,6 +721,19 @@ namespace Volleyball.Core
         }
 
         /// <summary>While the ball is on the arms or in the hands, they go exactly where it goes.</summary>
+        Vector3 handSpeedL, handSpeedR;
+
+        static Vector3 Heavy(Vector3 from, Vector3 to, Vector3 speed, float dt)
+        {
+            if (dt <= 0) return to;
+            const float most = 5, fastest = 11;
+            Vector3 next = (to - from) / dt;
+            if (next.Length() > fastest) next *= fastest / next.Length();
+            Vector3 change = next - speed;
+            if (change.Length() > most) next = speed + change * (most / change.Length());
+            return from + next * dt;
+        }
+
         void TouchBall(Vector3 near, Vector3 leftBefore, float dt)
         {
             const float ahead = 0.11f;
@@ -794,10 +814,12 @@ namespace Volleyball.Core
             Leg(Bone.ThighL, body.FootL * scale, body.ToeL, footYawL, -1);
             Leg(Bone.ThighR, body.FootR * scale, body.ToeR, footYawR, 1);
 
+            elbowStep = dt > 0 ? 14 * dt : 7;
             // Arms come after the legs, so that hanging hands can stay out of them.
             Vector3 left = body.Left * scale, right = body.Right * scale;
             Arm(Bone.ClavicleL, Bone.ShoulderL, left, body.HoldL, ref rollL, -1, chest, dt);
             Arm(Bone.ClavicleR, Bone.ShoulderR, right, body.HoldR, ref rollR, 1, chest, dt);
+            elbowStep = 0;
             // Swings and passes know where the hands go.
             idle += ((p.Pose == Pose.Ready && !p.Airborne ? 1 : 0) - idle) * Blend(p.Pose == Pose.Ready ? 9 : 25, dt);
             for (int pass = 0; pass < 3 && idle > 0.02f; pass++)
@@ -900,6 +922,23 @@ namespace Volleyball.Core
         /// <summary>From the middle of the joined hands to the knuckles of the right one.</summary>
         static readonly Vector3 Joint = new Vector3(0.027f, -0.012f, 0.004f);
 
+        Vector3 elbowL, elbowR;
+        float elbowStep;                // how far elbows may still turn in this step, in radians
+
+        /// <summary>Where an elbow points, on its way from one side of the arm to another.</summary>
+        static Vector3 Swing(Vector3 from, Vector3 to, Vector3 arm, float most)
+        {
+            from -= arm * Vector3.Dot(from, arm);
+            Vector3 flat = to - arm * Vector3.Dot(to, arm);
+            if (from.Length() < 0.05f) return to;
+            from = Vector3.Normalize(from);
+            // With the elbow nearly in line with the arm there is no clear side, so it hardly turns.
+            float clear = Smooth(flat.Length() / Math.Max(to.Length(), 0.001f) / 0.4f);
+            float angle = MathF.Atan2(Vector3.Dot(arm, Vector3.Cross(from, flat)), Vector3.Dot(from, flat));
+            most *= clear;
+            return Vector3.Transform(from, Quaternion.CreateFromAxisAngle(arm, Math.Clamp(angle, -most, most)));
+        }
+
         void Arm(Bone clavicle, Bone extra, Vector3 hand, Hold hold, ref float roll, int side, Quaternion chest, float dt)
         {
             Bone upper = clavicle + 1, fore = clavicle + 2, palm = clavicle + 3, fingers = clavicle + 4;
@@ -907,6 +946,9 @@ namespace Volleyball.Core
             // The shoulder rises as the hand goes overhead, and comes forward as the hand reaches forward.
             Attach(clavicle, Bone.Chest, chest);
             Attach(upper, clavicle, chest);
+            // Hands go around the shoulder, in front of it, and not through it.
+            float inside = 1 - Vector3.Distance(hand, this[upper]) / (0.26f * scale);
+            if (inside > 0) hand += Vector3.Transform(new Vector3(0, 0, 0.3f * scale * inside * inside), chest);
             Vector3 reach = Vector3.Normalize(hand - this[upper]);
             float raise = Math.Clamp(Vector3.Dot(reach, Vector3.Transform(Vector3.UnitY, chest)), 0, 1) * 0.45f;
             float forward = Math.Clamp(Vector3.Dot(reach, Vector3.Transform(Vector3.UnitZ, chest)), -0.6f, 1) * 0.22f;
@@ -923,7 +965,11 @@ namespace Volleyball.Core
             float full = upperLength + foreLength + palmLength, stretch = Vector3.Distance(hand, this[upper]) / full;
             const float soft = 0.08f;
             if (stretch > 1 - soft) hand = this[upper] + reach * (full * (1 - soft * MathF.Exp((1 - soft - stretch) / soft)));
+            // An elbow swings around to its new side. Without this it would flip there when the hand passes the shoulder.
+            ref Vector3 elbowSide = ref side < 0 ? ref elbowL : ref elbowR;
+            pole = Swing(elbowSide, pole, Vector3.Normalize(hand - this[upper]), elbowStep);
             Bend(this[upper], hand, upperLength, foreLength + palmLength, pole, out Vector3 elbow, out Vector3 end, out Vector3 point);
+            elbowSide = point;
 
             Vector3 back = -Vector3.UnitZ;
             Quaternion upperTurn = Turn(Rest(fore) - Rest(upper), back, elbow - this[upper], point);

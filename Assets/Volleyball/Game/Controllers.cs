@@ -57,6 +57,8 @@ namespace Volleyball.Game
 
         /// <summary>The kind of controller that was used last.</summary>
         public Device Device { get; private set; } = Device.Keyboard;
+        /// <summary>The number of the controller that was used last.</summary>
+        public int LastUsed { get; private set; }
         public int PhoneCount => phones.Count;
         /// <summary>Called with a controller's number when it is unplugged or a phone leaves.</summary>
         public event Action<int> Left;
@@ -208,7 +210,7 @@ namespace Volleyball.Game
             if (keys.qKey.isPressed) menu.Turn -= 1;
             if (!keys.anyKey.wasPressedThisFrame) return;
 
-            Device = Device.Keyboard;
+            (Device, LastUsed) = (Device.Keyboard, KeyboardId);
             menu.Pause |= keys.escapeKey.wasPressedThisFrame || keys.pKey.wasPressedThisFrame;
             menu.Back |= keys.escapeKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame;
             menu.Window |= keys.f11Key.wasPressedThisFrame;
@@ -251,7 +253,7 @@ namespace Volleyball.Game
             Flick(source, stick);
             if (stick != Vector2.zero || Mathf.Abs(turn) > StickDeadZone || pad.buttonSouth.isPressed || pad.buttonNorth.isPressed || pad.startButton.isPressed
                 || pad.leftShoulder.isPressed || pad.rightShoulder.isPressed || source.State.AttackHeld)
-                Device = source.Kind;
+                (Device, LastUsed) = (source.Kind, pad.deviceId);
         }
 
         void ReadPhones()
@@ -279,7 +281,7 @@ namespace Volleyball.Game
                 menu.Back |= Pressed(PhoneButtons.Soft);
                 if (Pressed(PhoneButtons.Pass)) Confirm(id, source);
                 Flick(source, stick);
-                if (stick != Vector2.zero || phone.Held != PhoneButtons.None) Device = Device.Phone;
+                if (stick != Vector2.zero || phone.Held != PhoneButtons.None) (Device, LastUsed) = (Device.Phone, id);
             }
         }
 

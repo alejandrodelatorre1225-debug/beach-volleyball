@@ -149,8 +149,7 @@ namespace Volleyball.Screens
         {
             Career.Begin(starters.Selected == 0 ? BuilderScreen.Fresh(random) : Roster.Custom[starters.Selected - 1]);
             Roster.Career = Career.Player;
-            Roster.Refresh();
-            ListPlayers();
+            Renew();
             Build(Career.Player, true);
         }
 

@@ -378,7 +378,7 @@ namespace Volleyball.Game
             menu.Drop(id);
             if (state == State.Menu) screen.Show(menu);
             // Don't let the rally go on without someone.
-            else if (state == State.Playing && people.Exists(p => p.Controller == id)) Pause();
+            else if (state == State.Playing && people.Exists(p => p.Controller == id || p.Controller < 0 && controllers.LastUsed == id)) Pause();
         }
 
         /// <summary>Goes between full screen and a window that can be moved and resized. Unity remembers it for next time.</summary>

@@ -237,9 +237,14 @@ static class Program
         if (args.Length > 2 && args[0] == "place") { PlaceDump.Save(args[1], args[2]); return 0; }
         if (args.Length > 4 && args[0] == "looks") { LookDump.Save(args[1], args[2], args[3], args[4]); return 0; }
         if (args.Length > 1 && args[0] == "film") { Poses.Film(args[1], 30, args.Length > 2 ? CameraAngle.Side : CameraAngle.Behind); return 0; }
+        if (args.Length > 0 && args[0] == "model") { ModelTests.Run(Check); return 0; }
         if (args.Length > 0 && args[0] == "clipping") { Clipping.Report(); return 0; }
         if (args.Length > 2 && args[0] == "sheet") { Poses.Sheet(args[1], args[2]); return 0; }
         if (args.Length > 0 && args[0] == "misses") { MoveTests.ServeMisses(); return 0; }
+        if (args.Length > 0 && args[0] == "hunt") { HuntTests.Run(Check, int.Parse(args[1])); return 0; }
+        if (args.Length > 0 && args[0] == "press") { HuntTests.Menus(Check, int.Parse(args[1])); return 0; }
+        if (args.Length > 0 && args[0] == "jerks") { HuntTests.Jerks(int.Parse(args[1]), 10); return 0; }
+        if (args.Length > 0 && args[0] == "room") { Console.WriteLine(HuntTests.Room(60)); return 0; }
         if (args.Length > 0 && args[0] == "serves") { MoveTests.ServeTable(); return 0; }
         if (args.Length > 6 && args[0] == "strip") { Poses.Strip(args[1], args[2], Enum.Parse<Touch>(args[3]), int.Parse(args[4]), int.Parse(args[5]), int.Parse(args[6]), args.Length > 7 ? int.Parse(args[7]) : 0); return 0; }
         if (args.Length > 0) { Poses.Dump(args[0]); return 0; }
@@ -248,6 +253,8 @@ static class Program
         ModelTests.Run(Check);
         PlaceTests.Run(Check);
         MoveTests.Run(Check);
+        HuntTests.Run(Check);
+        HuntTests.Menus(Check);
         var rally = StayAsBlocker(false);
         var whole = StayAsBlocker(true);
         Console.WriteLine($"Teammate passes while the person stays put: {rally.passes} (one rally), {whole.passes} (whole match)");

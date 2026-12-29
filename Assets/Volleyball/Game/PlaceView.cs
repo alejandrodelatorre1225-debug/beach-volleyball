@@ -28,6 +28,7 @@ namespace Volleyball.Game
             public Scenery Scenery;
             public Ready[] Shapes;
             public Ready Water;
+            public Color32[] WaterColors;
         }
 
         readonly Transform parent;
@@ -43,6 +44,7 @@ namespace Volleyball.Game
         readonly Dictionary<string, ResourceRequest> loading = new Dictionary<string, ResourceRequest>();
         readonly Dictionary<Paint, Material> paints = new Dictionary<Paint, Material>();
         int piece;
+        int tidyIn;      // frames until the old pictures are cleared from memory
 
         /// <summary>The place on screen.</summary>
         public Scenery Scenery { get; private set; }
@@ -77,6 +79,7 @@ namespace Volleyball.Game
         public void Update()
         {
             if (working != null || plan != null) Step(false);
+            else if (tidyIn > 0 && --tidyIn == 0) Resources.UnloadUnusedAssets();
         }
 
         void Step(bool wait)
@@ -98,14 +101,23 @@ namespace Volleyball.Game
             if (!wait)
                 foreach (ResourceRequest request in loading.Values)
                     if (!request.isDone) return;
-            int until = wait ? plan.Shapes.Length : Mathf.Min(piece + 4, plan.Shapes.Length);
-            for (; piece < until; piece++)
+            // A few thousandths of a second each frame, so nobody notices.
+            float started = Time.realtimeSinceStartup;
+            while (piece < plan.Shapes.Length)
             {
                 Piece data = plan.Scenery.Pieces[piece];
                 Add(data.Name, plan.Shapes[piece], PaintOf(data.Paint), data.Shadow);
-                plan.Shapes[piece] = null;
+                plan.Shapes[piece++] = null;
+                if (!wait && Time.realtimeSinceStartup - started > 0.003f) return;
             }
-            if (piece == plan.Shapes.Length) Swap();
+            // The water and the change itself each get a frame of their own.
+            if (plan.Water != null)
+            {
+                Add("Water", plan.Water, WaterPaint(plan.Scenery), false);
+                plan.Water = null;
+                if (!wait) return;
+            }
+            Swap();
         }
 
         // ---------------------------------------------------------------- away from the main thread
@@ -115,7 +127,9 @@ namespace Volleyball.Game
             var plan = new Plan { Kind = kind, Scenery = Scenery.Of(kind) };
             plan.Shapes = new Ready[plan.Scenery.Pieces.Count];
             Parallel.For(0, plan.Shapes.Length, i => plan.Shapes[i] = Pack(plan.Scenery.Pieces[i].Shape, plan.Scenery.Pieces[i].Paint.Picture == null));
-            if (plan.Scenery.Water != null) plan.Water = Pack(plan.Scenery.Water.Surface, false);
+            if (plan.Scenery.Water == null) return plan;
+            plan.Water = Pack(plan.Scenery.Water.Surface, false);
+            plan.WaterColors = System.Array.ConvertAll(plan.Scenery.Water.Picture, c => (Color32)new Color(c.X, c.Y, c.Z, c.W));
             return plan;
         }
 
@@ -234,7 +248,6 @@ namespace Volleyball.Game
         void Swap()
         {
             Scenery look = plan.Scenery;
-            if (plan.Water != null) Add("Water", plan.Water, WaterPaint(look), false);
             Texture2D sky = Picture(look.Sky);
             Material skyPaint = Materials.Sky(sky);
             nextOwned.Add(skyPaint);
@@ -253,7 +266,7 @@ namespace Volleyball.Game
             Forget();
             SetLight(look, skyPaint);
             if (look.Embers) Embers.Make(shown);
-            Resources.UnloadUnusedAssets();
+            tidyIn = 30;
             Changed?.Invoke();
         }
 
@@ -277,13 +290,7 @@ namespace Volleyball.Game
         {
             Water water = look.Water;
             var picture = new Texture2D(Water.Size, Water.Size, TextureFormat.RGBA32, true, false) { wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
-            var dots = new Color32[water.Picture.Length];
-            for (int i = 0; i < dots.Length; i++)
-            {
-                System.Numerics.Vector4 c = water.Picture[i];
-                dots[i] = new Color(c.X, c.Y, c.Z, c.W);
-            }
-            picture.SetPixels32(dots);
+            picture.SetPixels32(plan.WaterColors);
             picture.Apply(true, true);
             nextOwned.Add(picture);
             Material material = Materials.Own("Sea");

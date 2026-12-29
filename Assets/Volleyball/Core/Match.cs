@@ -211,7 +211,9 @@ namespace Volleyball.Core
             for (int i = 0; i < 2; i++)
             {
                 Player hitter = TeamPlayer(1 - p.Team, i);
-                if (hitter.AttackLoading) p.GuardLoad = Math.Clamp(1.2f - TimeToAttack(hitter) / 0.6f, 0, 1);
+                float t = TimeToAttack(hitter);
+                // A ball that stays too low to hit never gets a time.
+                if (hitter.AttackLoading && !float.IsNaN(t)) p.GuardLoad = Math.Clamp(1.2f - t / 0.6f, 0, 1);
             }
         }
 
@@ -344,7 +346,7 @@ namespace Volleyball.Core
 
         /// <summary>How much of the usual timing window each serve gives.</summary>
         public static float ServeWindow(Player p) =>
-            (p.Serve == ServeKind.Jump ? 0.62f : p.Serve == ServeKind.Sky ? 0.5f : 0.7f) * PlayerStats.WindowScale(p.Stats.Accuracy);
+            (p.Serve == ServeKind.Jump ? 0.62f : p.Serve == ServeKind.Sky ? 0.35f : 0.7f) * PlayerStats.WindowScale(p.Stats.Accuracy);
 
         /// <summary>When the toss is at its highest.</summary>
         static float TopTime(Player p) => p.Serve == ServeKind.Sky ? 0.66f : ServeTop;
@@ -702,10 +704,7 @@ namespace Volleyball.Core
                 float idealTime = Time + timeLeft;
                 float error = p.PassPressTime - idealTime;
                 bool setting = Touches[p.Team] == 1;
-                float window = PlayerStats.WindowScale(setting ? p.Stats.Setting : p.Stats.Passing);
-                if (setting) window *= Moves.Get(ChooseSet(p, input)).Window;
-                if (LastTouch == Touch.Serve) window /= 1 + 0.35f * serveTrouble;
-                PlayPass(p, input, Timing.Judge(error, window), error, false);
+                PlayPass(p, input, Timing.Judge(error, PassWindow(p, input)), error, false);
                 return;
             }
             if (Time - p.PassPressTime > PassArmSeconds)
@@ -715,9 +714,22 @@ namespace Volleyball.Core
             }
         }
 
+        /// <summary>How big the timing window is for this player's next pass or set. A quick set and a tough serve make it smaller.</summary>
+        public float PassWindow(Player p, PlayerInput input)
+        {
+            bool setting = Touches[p.Team] == 1;
+            float window = PlayerStats.WindowScale(setting ? p.Stats.Setting : p.Stats.Passing);
+            if (setting) window *= Moves.Get(ChooseSet(p, input)).Window;
+            if (LastTouch == Touch.Serve) window /= 1 + 0.35f * serveTrouble;
+            return window;
+        }
+
+        /// <summary>How big the timing window is for this kind of hit.</summary>
+        public static float HitWindow(Player p, HitKind hit) => Moves.Get(hit).Window * PlayerStats.WindowScale(p.Stats.Accuracy);
+
         static SetKind ChooseSet(Player p, PlayerInput input)
         {
-            if (!p.QuickSet) return SetKind.High;
+            if (!input.QuickSet && !(p.PassArmed && p.QuickSet)) return SetKind.High;
             return Math.Abs(input.Aim.X) > 0.5f ? SetKind.Shoot : SetKind.Quick;
         }
 
@@ -858,7 +870,9 @@ namespace Volleyball.Core
             float idealTime = Time + t;
             float error = (p.AttackReleased ? p.AttackReleaseTime : Time) - idealTime;
             float dx = Ball.Position.X - p.Position.X, dz = Ball.Position.Z - p.Position.Z;
-            if (dx * dx + dz * dz > HitReach * HitReach || Ball.Position.Y < 1.2f)
+            // Reaching over the net for a ball that hasn't come across yet isn't allowed.
+            bool across = -Ball.Position.Z * Court.Side(p.Team) > 0.15f;
+            if (across || dx * dx + dz * dz > HitReach * HitReach || Ball.Position.Y < 1.2f)
             {
                 p.AttackLoading = false;
                 Swing(p, 0.35f);        // swing and miss
@@ -883,7 +897,7 @@ namespace Volleyball.Core
             HitMove move = Moves.Get(p.Hit);
             Grade grade = move.AutoTimed
                 ? Grade.Good
-                : Timing.Judge(error, move.Window * PlayerStats.WindowScale(p.Stats.Accuracy));
+                : Timing.Judge(error, HitWindow(p, p.Hit));
             float scatter = p.Stats.HitScatter * Timing.ScatterFactor(grade) * move.Scatter;
             Vector3 target = Scatter(HitTarget(p, p.Hit, input.Aim), scatter);
             float speed = move.Speed > 0 ? move.Speed : p.Stats.SpikeSpeed * Timing.PowerFactor(grade);

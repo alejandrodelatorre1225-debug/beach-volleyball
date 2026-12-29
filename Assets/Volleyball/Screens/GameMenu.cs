@@ -264,7 +264,18 @@ namespace Volleyball.Screens
         {
             Career.Reset();
             Roster.Career = null;
+            Renew();
+        }
+
+        /// <summary>Lists everyone again after somebody was added, changed or removed.</summary>
+        void Renew()
+        {
+            string[] before = Setup.Picks.Select(i => Roster.Players[i].Id).ToArray();
             Roster.Refresh();
+            // Places in the list can move. Anyone who had picked a player that's gone gets somebody free.
+            for (int i = 0; i < before.Length; i++) Setup.Picks[i] = Array.FindIndex(Roster.Players, p => p.Id == before[i]);
+            for (int i = 0; i < before.Length; i++)
+                if (Setup.Picks[i] < 0) Setup.Picks[i] = Enumerable.Range(0, Roster.Players.Length).First(p => !Setup.Picks.Contains(p));
             ListPlayers();
         }
 
@@ -273,15 +284,13 @@ namespace Volleyball.Screens
             CustomPlayer player = Builder.Player;
             if (player == Career.Player)
             {
-                Roster.Refresh();
-                ListPlayers();
+                Renew();
                 CareerChanged?.Invoke();
                 OpenCareer();
                 return;
             }
             if (!Roster.Custom.Contains(player)) Roster.Custom.Add(player);
-            Roster.Refresh();
-            ListPlayers();
+            Renew();
             mine.Selected = Roster.Custom.IndexOf(player);
             Page = MenuPage.MyPlayers;
             Saved?.Invoke(player);
@@ -289,19 +298,13 @@ namespace Volleyball.Screens
 
         void DeleteBuilt()
         {
-            string[] before = Setup.Picks.Select(i => Roster.Players[i].Id).ToArray();
             bool career = Builder.Player == Career.Player, saved = Roster.Custom.Remove(Builder.Player);
             if (career)
             {
                 Career.Reset();
                 Roster.Career = null;
             }
-            Roster.Refresh();
-            // The players after this one moved up. Anyone who had picked this one gets somebody free.
-            for (int i = 0; i < before.Length; i++) Setup.Picks[i] = Array.FindIndex(Roster.Players, p => p.Id == before[i]);
-            for (int i = 0; i < before.Length; i++)
-                if (Setup.Picks[i] < 0) Setup.Picks[i] = Enumerable.Range(0, Roster.Players.Length).First(p => !Setup.Picks.Contains(p));
-            ListPlayers();
+            Renew();
             if (career)
             {
                 CareerChanged?.Invoke();

@@ -739,7 +739,8 @@ def lay_around(piece, centre, box, polar=False, upright=False):
     if polar:
         d = p - np.array([centre[0], polar, centre[1]])
         v = np.arccos(np.clip(-d[:, 1] / np.maximum(np.linalg.norm(d, axis=1), 1e-9), -1, 1)) / np.pi
-        a = np.arctan2(d[:, 0], d[:, 2]) / (2 * np.pi) + 0.5
+        # Straight back is 0 and never 1, or points on that line would be taken for ones already past the seam.
+        a = (np.arctan2(d[:, 0], d[:, 2]) / (2 * np.pi) + 0.5) % 1
     else:
         a, v = wrap(p, centre, (p[:, 1].min(), p[:, 1].max()))
         a = (a + 0.25) % 1  # Puts the seam at the side, away from the number on the back.

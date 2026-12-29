@@ -172,6 +172,8 @@ namespace Volleyball.Core
                 float seconds = stepping ? (1 - Contact) / Rate : 0.24f;
                 float u = stepping ? Math.Max((phase - Contact) / (1 - Contact), foot.Swing) : foot.Swing + dt / seconds;
                 if (stepping && phase < Contact) u = 1;
+                // A foot that joins in the middle of a step catches up quickly, but never jumps there.
+                if (stepping) u = Math.Min(u, foot.Swing + dt / 0.13f);
                 foot.Swing = Math.Min(u, 1);
                 float left = (1 - foot.Swing) * seconds;
                 Vector2 to = home + velocity * (left + (going ? Contact / Rate * Front : 0));

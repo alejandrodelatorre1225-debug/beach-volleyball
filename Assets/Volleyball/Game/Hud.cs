@@ -108,10 +108,9 @@ namespace Volleyball.Game
                 bool hitting = p.IsLoadingAttack;
                 float left = hitting ? match.TimeToAttack(p) : match.TimeToPass(p);
                 if (float.IsNaN(left) || left > MeterSeconds || left < -0.25f) return;
-                int skill = hitting ? p.Stats.Accuracy : match.Touches[p.Team] == 1 ? p.Stats.Setting : p.Stats.Passing;
                 sweet = 0.8f;
                 fill = sweet * (1 - left / MeterSeconds);
-                window = Timing.PerfectWindow * PlayerStats.WindowScale(skill) / MeterSeconds * sweet;
+                window = Timing.PerfectWindow * human.Window / MeterSeconds * sweet;
             }
             else
             {

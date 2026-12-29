@@ -523,9 +523,14 @@ namespace Volleyball.Game
                     yield return null;
                     slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
                 } while (place.Kind != (Place)kind && clock.Elapsed.TotalSeconds < 20);
-                yield return null;
-                slowest = Mathf.Max(slowest, Time.unscaledDeltaTime);
-                report.AppendLine($"{name}: ready after {clock.ElapsedMilliseconds} ms, slowest frame {slowest * 1000:0} ms");
+                long ready = clock.ElapsedMilliseconds;
+                float after = 0;
+                for (int i = 0; i < 45; i++)
+                {
+                    after = Mathf.Max(after, Time.unscaledDeltaTime);
+                    yield return null;
+                }
+                report.AppendLine($"{name}: ready after {ready} ms, slowest frame {slowest * 1000:0} ms before and {after * 1000:0} ms after it appeared");
                 yield return Picture(folder, name + "-menu");
 
                 StartMatch(new MatchSetup { Picks = new[] { 1, 0, 2, 4 }, Points = 21, Place = (Place)kind });

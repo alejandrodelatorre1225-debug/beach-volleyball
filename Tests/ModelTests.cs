@@ -13,6 +13,12 @@ static class ModelTests
 
     public static void Run(Action<bool, string> check)
     {
+        // A texture point past the edge shows a line of some other colour, like skin across the hair.
+        string stray = "";
+        foreach (string file in Directory.GetFiles(Folder, "*-model.bytes").Concat(Directory.GetFiles(Path.Combine(Folder, "../Parts"), "*-model.bytes")))
+            if (PlayerModel.Read(File.ReadAllBytes(file)).TexturePoints.Any(t => t.X < -0.005f || t.X > 1.005f || t.Y < -0.005f || t.Y > 1.005f)) stray += " " + Path.GetFileName(file);
+        check(stray == "", "every model's colours come from inside its own picture" + stray);
+
         foreach (PlayerCard card in Roster.Players)
         {
             PlayerModel m = Load(card.Id);

@@ -80,7 +80,7 @@ namespace Volleyball.Places
             Add(place, "Sand", Sand, Land(Height, new Vector2(-15, -19), new Vector2(15, 19), 60, 76, 3, SandTint));
             Vector3 SoilTint(float x, float z) => Gray((0.72f + 0.5f * Noise.Layered(x * 0.12f, z * 0.12f, 3, 9)) * (1 - 0.45f * Step(-1.5f, 1.5f, InPool(x, z))));
             Add(place, "Jungle floor", Soil, Trim(Land(Height, new Vector2(-34, -30), new Vector2(34, 44), 150, 162, 3.2f, SoilTint, null, 0.02f), p => Overgrown(p.X, p.Z)));
-            foreach ((float x1, float z1, float x2, float z2) in new[] { (-80f, -60f, -34f, 70f), (34f, -60f, 80f, 70f), (-34f, -60f, 34f, -30f) })
+            foreach ((float x1, float z1, float x2, float z2) in new[] { (-80f, -60f, -34f, 70f), (34f, -60f, 80f, 70f), (-34f, -60f, 34f, -30f), (-34f, 44f, 34f, 70f) })
                 Add(place, "Jungle floor", Soil, Land(Height, new Vector2(x1, z1), new Vector2(x2, z2), (int)((x2 - x1) / 2.6f), (int)((z2 - z1) / 2.6f), 3.2f, SoilTint));
         }
 

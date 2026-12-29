@@ -268,7 +268,7 @@ namespace Volleyball.Core
             int face = Whole("Face", 0, 0, 99);
             var player = new CustomPlayer
             {
-                Id = id, FirstName = Word("FirstName", "New"), LastName = Word("LastName", ""), Woman = Whole("Woman", 0, 0, 1) == 1,
+                Id = id, FirstName = Word("FirstName", Word("LastName", "") == "" ? "New" : ""), LastName = Word("LastName", ""), Woman = Whole("Woman", 0, 0, 1) == 1,
                 Kind = Whole("Kind", 4, 0, Types.Length - 1),
                 HeightCm = Whole("HeightCm", 190, ShortestCm, TallestCm), Build = Whole("Build", 0, -5, 5),
                 Face = Math.Min(face, Palette.Faces.Length - 1), Skin = Whole("Skin", 3, 0, Palette.Skin.Length - 1),

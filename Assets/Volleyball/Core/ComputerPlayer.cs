@@ -250,8 +250,15 @@ namespace Volleyball.Core
             if (match.BallComingTo(me.Team))
             {
                 if (ShouldPlayBall(me)) return InterceptSpot(me);
-                // After passing, get ready to hit. After setting, cover behind the hitter.
-                if (match.Touches[me.Team] >= 2) return new Vector2(match.Ball.Position.X * 0.5f, side * 3.5f);
+                // After passing, get ready to hit. After setting, cover next to the hitter.
+                if (match.Touches[me.Team] >= 2)
+                {
+                    // On their own side of the hitter's run-up, never across it.
+                    Player hitter = match.Teammate(me);
+                    float lane = InterceptSpot(hitter).X, way = me.Position.X >= Math.Min(lane, hitter.Position.X) + Math.Abs(lane - hitter.Position.X) * 0.5f ? 1 : -1;
+                    if (Math.Abs(lane + way * 1.9f) > 3.7f) way = -way;
+                    return new Vector2(lane + way * 1.9f, side * 3.5f);
+                }
                 if (match.Touches[me.Team] == 1)
                     return new Vector2(me.Position.X >= 0 ? 2.3f : -2.3f, side * 3.6f);
                 return new Vector2(me.Id % 2 == 0 ? -1.5f : 1.5f, side * 3.2f);
