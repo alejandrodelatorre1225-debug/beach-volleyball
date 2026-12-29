@@ -346,7 +346,7 @@ namespace Volleyball.Core
 
         /// <summary>How much of the usual timing window each serve gives.</summary>
         public static float ServeWindow(Player p) =>
-            (p.Serve == ServeKind.Jump ? 0.62f : p.Serve == ServeKind.Sky ? 0.35f : 0.7f) * PlayerStats.WindowScale(p.Stats.Accuracy);
+            (p.Serve == ServeKind.Jump ? 0.62f : p.Serve == ServeKind.Sky ? 0.2625f : 0.7f) * PlayerStats.WindowScale(p.Stats.Accuracy);
 
         /// <summary>When the toss is at its highest.</summary>
         static float TopTime(Player p) => p.Serve == ServeKind.Sky ? 0.66f : ServeTop;
