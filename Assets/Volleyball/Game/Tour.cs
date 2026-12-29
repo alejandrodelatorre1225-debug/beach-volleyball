@@ -260,7 +260,7 @@ namespace Volleyball.Game
             foreach (CameraAngle angle in new[] { CameraAngle.Behind, CameraAngle.Side })
                 foreach (ServeKind serve in Enum.GetValues(typeof(ServeKind)))
                 {
-                    StartMatch(new MatchSetup { Picks = new[] { 3, 1, 5, 4 }, Points = 21 });
+                    StartMatch(new MatchSetup { Picks = new[] { 1, 3, 5, 4 }, Points = 21 });
                     matchCamera.Angle = angle;
                     for (int i = 0; i < 2; i++) computers.Add(new ComputerPlayer(match, match.Players[i], Seed + 40 + i) { Skill = 1, OnlyServe = serve });
                     string name = $"serve-{angle}-{serve}-";
