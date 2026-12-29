@@ -822,15 +822,24 @@ namespace Volleyball.Core
             elbowStep = 0;
             // Swings and passes know where the hands go.
             idle += ((p.Pose == Pose.Ready && !p.Airborne ? 1 : 0) - idle) * Blend(p.Pose == Pose.Ready ? 9 : 25, dt);
+            float outL = 0, outR = 0;
             for (int pass = 0; pass < 3 && idle > 0.02f; pass++)
             {
-                float outL = Blocked(-1) * idle, outR = Blocked(1) * idle;
-                left.X -= outL;
-                right.X += outR;
-                if (outL > 0) Arm(Bone.ClavicleL, Bone.ShoulderL, left, body.HoldL, ref rollL, -1, chest, 0);
-                if (outR > 0) Arm(Bone.ClavicleR, Bone.ShoulderR, right, body.HoldR, ref rollR, 1, chest, 0);
+                float moreL = Blocked(-1) * idle, moreR = Blocked(1) * idle;
+                (outL, outR) = (outL + moreL, outR + moreR);
+                if (moreL > 0) Arm(Bone.ClavicleL, Bone.ShoulderL, left - new Vector3(outL, 0, 0), body.HoldL, ref rollL, -1, chest, 0);
+                if (moreR > 0) Arm(Bone.ClavicleR, Bone.ShoulderR, right + new Vector3(outR, 0, 0), body.HoldR, ref rollR, 1, chest, 0);
             }
-            Clasp(chest);
+            // The leg pushes the hand aside, it doesn't kick it.
+            if (dt > 0)
+            {
+                Push(ref asideL, ref asideSpeedL, outL, dt);
+                Push(ref asideR, ref asideSpeedR, outR, dt);
+                if (asideL != outL) Arm(Bone.ClavicleL, Bone.ShoulderL, left - new Vector3(asideL, 0, 0), body.HoldL, ref rollL, -1, chest, 0);
+                if (asideR != outR) Arm(Bone.ClavicleR, Bone.ShoulderR, right + new Vector3(asideR, 0, 0), body.HoldR, ref rollR, 1, chest, 0);
+            }
+            else (asideL, asideR, asideSpeedL, asideSpeedR) = (outL, outR, 0, 0);
+            Clasp(chest, dt);
             Face.Flex(FaceMove.FlexL, Straight(Bone.UpperArmL));
             Face.Flex(FaceMove.FlexR, Straight(Bone.UpperArmR));
 
@@ -845,6 +854,15 @@ namespace Volleyball.Core
                 Positions[i] = place + Vector3.Transform(Positions[i], turn);
                 Rotations[i] = Quaternion.Normalize(turn * Rotations[i]);
             }
+        }
+
+        float asideL, asideR, asideSpeedL, asideSpeedR;
+
+        static void Push(ref float value, ref float speed, float want, float dt)
+        {
+            const float most = 4, fastest = 6;
+            speed = Math.Clamp(Math.Clamp((want - value) / dt, speed - most, speed + most), -fastest, fastest);
+            value += speed * dt;
         }
 
         /// <summary>How far a hand has to move sideways to be out of the hip and thigh next to it, in metres.</summary>
@@ -900,15 +918,21 @@ namespace Volleyball.Core
         void Attach(Bone bone, Bone parent, Quaternion rotation) =>
             Put(bone, this[parent] + Vector3.Transform(Rest(bone) - Rest(parent), Rotations[(int)parent]), rotation);
 
+        float joined;                   // how far the hands are together
+
         /// <summary>
         /// Bent wrists and arms that stop just short leave a gap between hands that should be joined,
         /// so see where they ended up and aim both at the point in between.
         /// </summary>
-        void Clasp(Quaternion chest)
+        void Clasp(Quaternion chest, float dt)
         {
             float join = Smooth((0.2f - Vector3.Distance(body.Left, body.Right)) / 0.14f);
+            // Hands find each other and let go gradually.
+            if (dt > 0) join = Math.Clamp(join, joined - 8 * dt, joined + 14 * dt);
+            joined = join;
             if (join <= 0) return;
-            Vector3 left = body.Left * scale, right = body.Right * scale;
+            // Hands that a leg pushed aside keep that while they come together.
+            Vector3 left = body.Left * scale - new Vector3(asideL * (1 - join), 0, 0), right = body.Right * scale + new Vector3(asideR * (1 - join), 0, 0);
             for (int pass = 0; pass < 3; pass++)
             {
                 Vector3 l = this[Bone.FingersL], r = this[Bone.FingersR], middle = (l + r) / 2;

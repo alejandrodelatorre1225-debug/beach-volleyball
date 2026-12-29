@@ -368,7 +368,9 @@ namespace Volleyball.Core
             return ServeHeight(p) + 0.5f * Ball.Gravity * fall * fall;
         }
 
-        const float JumpTrouble = 1.6f, SkyTrouble = 2.4f;
+        const float JumpTrouble = 1.1f, SkyTrouble = 2.4f;
+        /// <summary>How much harder than gravity the strongest servers' topspin pulls the ball down, on top of gravity.</summary>
+        const float JumpSpin = 0.6f, StandingSpin = 0.35f;
         /// <summary>A skyball only pays off for someone who times it well: anything short of perfect is wilder. One that lands in stays hard to pass unless the timing was bad.</summary>
         const float SkyMiss = 1.35f, SkyOkay = 0.4f;
 
@@ -508,6 +510,8 @@ namespace Volleyball.Core
             PlayerStats stats = Server.Stats;
             float scatter = stats.HitScatter * Timing.ScatterFactor(serveGrade), speed = stats.ServeSpeed * Timing.PowerFactor(serveGrade);
             Vector3 aim = AimPoint(Server.Team, serveAim);
+            // Clearing the net limits how fast a serve can be. Topspin makes it dip sooner, so powerful servers can hit harder and still land it in.
+            float pull = Ball.Gravity * (1 + stats.Topspin * (Server.Serve == ServeKind.Jump ? JumpSpin : StandingSpin) * Timing.PowerFactor(serveGrade));
             if (Server.Serve == ServeKind.Sky)
             {
                 // As high as a house, and it comes straight down.
@@ -515,9 +519,9 @@ namespace Volleyball.Core
                 Ball.Velocity = Ball.LaunchWithApex(Ball.Position, Scatter(aim, scatter * (serveGrade == Grade.Perfect ? 2.3f : 2.3f * SkyMiss)), apex);
             }
             else if (Server.Serve == ServeKind.Jump)
-                Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * 1.45f), speed * 1.28f, 0.10f + 1.2f * NetError(serveGrade, stats));
+                Ball.Spin(Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter * 1.45f), speed * 1.28f, 0.10f + 1.2f * NetError(serveGrade, stats), pull), pull);
             else
-                Ball.Velocity = Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter), speed, 0.2f + NetError(serveGrade, stats));
+                Ball.Spin(Ball.LaunchOverNet(Ball.Position, Scatter(aim, scatter), speed, 0.2f + NetError(serveGrade, stats), pull), pull);
             // Topspin makes a jump serve dip, and a skyball drops out of the sun. Only a well-timed one does it properly.
             float clean = serveGrade == Grade.Perfect ? 1 : serveGrade == Grade.Good ? 0.55f : serveGrade == Grade.Okay ? (Server.Serve == ServeKind.Sky ? SkyOkay : 0.15f) : 0;
             serveTrouble = clean * (Server.Serve == ServeKind.Jump ? JumpTrouble : Server.Serve == ServeKind.Sky ? SkyTrouble : 0);

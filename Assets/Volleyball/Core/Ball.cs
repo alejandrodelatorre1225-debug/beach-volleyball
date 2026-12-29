@@ -25,20 +25,33 @@ namespace Volleyball.Core
         public const float Gravity = 9.81f;
 
         public Vector3 Position;
-        public Vector3 Velocity;
+        Vector3 velocity;
+
+        /// <summary>How the ball flies now. Every touch takes the spin off it.</summary>
+        public Vector3 Velocity
+        {
+            get => velocity;
+            set => (velocity, Pull) = (value, Gravity);
+        }
+
+        /// <summary>How hard the ball is pulled down. Topspin makes it dip, which adds to gravity.</summary>
+        public float Pull { get; private set; } = Gravity;
+
+        /// <summary>Sends the ball off with topspin, for a launch that was worked out with the same pull.</summary>
+        public void Spin(Vector3 launch, float pull) => (velocity, Pull) = (launch, pull);
 
         public void Step(float dt)
         {
-            Position += Velocity * dt;
-            Position.Y -= 0.5f * Gravity * dt * dt;
-            Velocity.Y -= Gravity * dt;
+            Position += velocity * dt;
+            Position.Y -= 0.5f * Pull * dt * dt;
+            velocity.Y -= Pull * dt;
         }
 
         public Vector3 At(float t) =>
-            Position + Velocity * t - new Vector3(0, 0.5f * Gravity * t * t, 0);
+            Position + Velocity * t - new Vector3(0, 0.5f * Pull * t * t, 0);
 
         public float ApexHeight =>
-            Velocity.Y > 0 ? Position.Y + Velocity.Y * Velocity.Y / (2 * Gravity) : Position.Y;
+            Velocity.Y > 0 ? Position.Y + Velocity.Y * Velocity.Y / (2 * Pull) : Position.Y;
 
         /// <summary>
         /// Seconds until the ball falls through this height. Negative if it already has.
@@ -46,15 +59,15 @@ namespace Volleyball.Core
         /// </summary>
         public float TimeToFallTo(float height)
         {
-            float d = Velocity.Y * Velocity.Y + 2 * Gravity * (Position.Y - height);
-            return d < 0 ? float.NaN : (Velocity.Y + MathF.Sqrt(d)) / Gravity;
+            float d = Velocity.Y * Velocity.Y + 2 * Pull * (Position.Y - height);
+            return d < 0 ? float.NaN : (Velocity.Y + MathF.Sqrt(d)) / Pull;
         }
 
         /// <summary>Velocity that carries the ball from one point to another in the given time.</summary>
-        public static Vector3 LaunchInTime(Vector3 from, Vector3 to, float time)
+        public static Vector3 LaunchInTime(Vector3 from, Vector3 to, float time, float pull = Gravity)
         {
             Vector3 v = (to - from) / time;
-            v.Y += 0.5f * Gravity * time;
+            v.Y += 0.5f * pull * time;
             return v;
         }
 
@@ -67,17 +80,17 @@ namespace Volleyball.Core
         }
 
         /// <summary>Fastest flight no quicker than <paramref name="speed"/> that still clears the net.</summary>
-        public static Vector3 LaunchOverNet(Vector3 from, Vector3 to, float speed, float clearance)
+        public static Vector3 LaunchOverNet(Vector3 from, Vector3 to, float speed, float clearance, float pull = Gravity)
         {
             float time = Math.Max(0.15f, Vector3.Distance(from, to) / speed);
-            Vector3 v = LaunchInTime(from, to, time);
+            Vector3 v = LaunchInTime(from, to, time, pull);
             for (int i = 0; i < 300 && Math.Abs(v.Z) > 0.01f; i++)
             {
                 float tNet = -from.Z / v.Z;
-                float y = from.Y + v.Y * tNet - 0.5f * Gravity * tNet * tNet;
+                float y = from.Y + v.Y * tNet - 0.5f * pull * tNet * tNet;
                 if (tNet <= 0 || y >= Court.NetTop + Radius + clearance) break;
                 time += 0.01f;
-                v = LaunchInTime(from, to, time);
+                v = LaunchInTime(from, to, time, pull);
             }
             return v;
         }

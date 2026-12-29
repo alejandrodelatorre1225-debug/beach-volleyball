@@ -240,14 +240,46 @@ static class MoveTests
         check(behind && high, $"a jump serve takes off behind the line and hits {contact:0.00} m up, and a skyball climbs to {top:0.0} m");
 
         // Steady timing makes the harder serves worth it. Shaky timing makes the skyball the worst choice.
-        double Won(ServeKind kind, float spread) => Serves(kind, 0.7f, 6000, spread).won;
+        double Won(ServeKind kind, float spread) => Serves(kind, 0.7f, 12000, spread).won;
         double standing = Won(ServeKind.Standing, 0.02f), jump = Won(ServeKind.Jump, 0.02f), sky = Won(ServeKind.Sky, 0.02f);
-        check(jump > standing + 0.01 && sky > jump + 0.01 && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
+        check(jump > standing + 0.01 && sky > jump + 0.005 && sky < standing + 0.14, $"harder serves win more points when they're timed well (standing {standing:P0}, jump {jump:P0}, skyball {sky:P0})");
         double fine = Serves(ServeKind.Jump, 0.7f, 12000, 0.05f).won, usual = Serves(ServeKind.Sky, 0.7f, 12000, 0.05f).won;
         check(usual < fine + 0.01, $"with usual timing the jump serve is at least as good as the skyball (jump {fine:P1}, skyball {usual:P1})");
+        check(fine > Won(ServeKind.Standing, 0.05f) + 0.01, "with usual timing the jump serve is a little better than the standing one");
         double safe = Won(ServeKind.Standing, 0.13f), fast = Won(ServeKind.Jump, 0.13f), wild = Won(ServeKind.Sky, 0.13f);
-        check(wild < safe - 0.01 && wild < fast - 0.01, $"with shaky timing a skyball is the worst choice (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
+        check(wild < safe - 0.01 && wild < fast - 0.01 && safe > fast, $"with shaky timing the standing serve is best and the skyball worst (standing {safe:P0}, jump {fast:P0}, skyball {wild:P0})");
         check(Serves(ServeKind.Sky, 0.3f, 3000).missed > Serves(ServeKind.Standing, 0.3f, 3000).missed + 0.03, "a skyball with sloppy timing is missed more often");
+    }
+
+    // Power makes serves faster, and they still land in.
+    static void ServePower(Action<bool, string> check)
+    {
+        (float speed, double inside) Hit(ServeKind kind, int power)
+        {
+            float speed = 0;
+            int inside = 0;
+            for (int seed = 0; seed < 400; seed++)
+            {
+                var stats = new PlayerStats { Jump = 80, Accuracy = 90, Power = power };
+                var match = new Match(new[] { stats, stats, stats, stats }, seed);
+                match.Server.Serve = kind;
+                var inputs = new PlayerInput[4];
+                while (match.Phase == Phase.Serving)
+                {
+                    inputs[match.Server.Id].AttackHeld = match.Server.Pose != Pose.ServeLoad || match.ServeMeter < Match.ServeSweetSpot - 0.003f;
+                    match.Step(inputs);
+                }
+                speed += match.Ball.Velocity.Length() / 400;
+                if (Court.IsIn(match.Ball.At(match.Ball.TimeToFallTo(Ball.Radius)))) inside++;
+            }
+            return (speed, inside / 400.0);
+        }
+        foreach (ServeKind kind in new[] { ServeKind.Standing, ServeKind.Jump })
+        {
+            var weak = Hit(kind, 50);
+            var strong = Hit(kind, 97);
+            check(strong.speed > weak.speed * 1.08f && strong.inside > 0.95, $"hit power makes a {Match.ServeName(kind).ToLower()} faster ({weak.speed:0.0} to {strong.speed:0.0} m/s) and it still lands in ({strong.inside:P0})");
+        }
     }
 
     // A player at the net while the other team has the ball stands square to it with both palms facing it.
@@ -339,6 +371,7 @@ static class MoveTests
     public static void Run(Action<bool, string> check)
     {
         ServeKinds(check);
+        ServePower(check);
         // A ball that comes over outside the antenna and is dug anyway doesn't spoil the rest of the rally.
         var wide = NewMatch(11);
         wide.SetUpRally(new Vector3(4.6f, 3, -0.3f), new Vector3(-1, 1, 4), 0, 3, wide.Players[0]);

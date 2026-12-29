@@ -315,7 +315,7 @@ static class HuntTests
         {
             var match = new Match(Enumerable.Range(0, 4).Select(i => Roster.Players[(i + seed) % 6].Stats).ToArray(), seed);
             var ai = match.Players.Select(p => new ComputerPlayer(match, p, p.Id + seed * 7) { Skill = 0.6f }).ToArray();
-            var bodies = match.Players.Select(p => new Skeleton(p.Stats.HeightMeters)).ToArray();
+            var bodies = match.Players.Select(p => { PlayerModel m = ModelTests.Load(p.Stats.Name); return new Skeleton(p.Stats.HeightMeters, m.Rest) { Hips = m.Hips() }; }).ToArray();
             var last = new Vector3[4, 2, 2];
             var pose = new Pose[4];
             var old = new Pose[4];

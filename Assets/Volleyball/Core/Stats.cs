@@ -30,6 +30,8 @@ namespace Volleyball.Core
         public float SpikeHeight => StandingReach + JumpHeight - 0.1f;
         public float SpikeSpeed => Lerp(14f, 28f, N(Power));
         public float ServeSpeed => Lerp(12f, 19f, N(Power));
+        /// <summary>How much spin a serve gets, from 0 to 1.</summary>
+        public float Topspin => Math.Clamp((Power - 40) / 59f, 0, 1);
         public float HitScatter => Lerp(2.6f, 0.4f, N(Accuracy));
         public float PassScatter => Lerp(3.4f, 0.4f, N(Passing));
         public float SetScatter => Lerp(2.4f, 0.2f, N(Setting));
