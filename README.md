@@ -8,15 +8,21 @@ Play the computer, team up with a friend, or play against them. Use a PS5 contro
 
 | | |
 |---|---|
-| ![Title screen](docs/title.jpg) | ![Choosing a player](docs/players.jpg) |
-| ![A block wins the point](docs/block.jpg) | ![The pause screen shows the controls](docs/controls.jpg) |
+| ![The Fiji beach](docs/beach.jpg) | ![The college campus](docs/campus.jpg) |
+| ![The jungle](docs/jungle.jpg) | ![Inside the volcano](docs/volcano.jpg) |
+| ![The main menu](docs/title.jpg) | ![Building a player](docs/builder.jpg) |
+| ![Picking a serve](docs/serve.jpg) | ![The career levels](docs/career.jpg) |
 
-These come from the finished Windows game playing itself. It runs at about 170 frames per second at 1280 x 720 on a laptop with Intel Iris Xe graphics.
+![The pause screen shows the controls](docs/controls.jpg)
+
+These come from the finished Windows game playing itself. On a laptop with Intel Iris Xe graphics, matches run at 111 to 199 frames per second at 1280 x 720 and 73 to 124 in full screen at 1920 x 1080, depending on the court and the camera.
 
 ## What's in it
 - **Timing decides everything.** Press or release in the green for a perfect pass, set, hit or serve. A bad one goes wide, short or into the net.
 - **Six players with their own bodies and ratings.** Speed, jump, power, accuracy, passing, setting, defense and blocking each change what happens on the sand.
-- **Build your own player.** Pick a body, height, face, hair and outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
+- **Players who move like people.** Walking and running come from recordings of real people, a little different for every build. Faces react to the point, and there are nine celebrations.
+- **Build your own player.** Pick a body from slim to bulky, a height, a head shape, a face, hair and an outfit, then spend 520 skill points to get an overall rating. Height and build limit each skill, so even a 99 has weak spots. Up to six are saved on the computer and can play in any match.
+- **Three serves.** A safe standing serve, a harder jump serve (needs 75 jump) and a skyball (needs 82 accuracy). The skyball is the hardest to pass and has the smallest green zone, so it only pays off for people who time it well.
 - **Real beach volleyball moves.** Dives, quick and shoot sets, hard hits, roll shots, cut shots, pokes and blocks.
 - **Career.** Ten levels, each with its own rivals. Beating them raises your player's limit from 75 to 85, 95 and 99, and unlocks six silly hats and five jersey patterns. The last level is inside a volcano, on Impossible.
 - **Four courts.** A Fiji beach with a turquoise lagoon, a college campus in early autumn, a jungle clearing between a waterfall and an old temple, and the inside of a volcano with a lake of lava. Each has its own light, wind and sound.
@@ -59,8 +65,10 @@ The pause screen shows these for whichever controller you're using.
 | `Assets/Volleyball/Phone` | The small web server and page that turn a phone into a controller |
 | `Assets/Volleyball/Game` | The Unity side: drawing, sound, controllers and the match loop |
 | `Tools/Players` | Python that builds the player models |
+| `Tools/Motion` | Python that turns recordings of real people into walking and running |
 | `Tools/Places` | Python that paints the pictures for the courts: sand, bark, leaves, bricks and skies |
 | `Tools/Music` | Python that writes and plays the songs |
+| `Tools/Menu` | Python that draws the menu's icons |
 | `Tests` | Checks that run without Unity |
 
 - **The rules don't depend on Unity.** The first four folders are plain C#, so the tests can play thousands of points in seconds. They check that better ratings win more, that good timing wins more, and that nobody touches the ball twice.
@@ -68,6 +76,7 @@ The pause screen shows these for whichever controller you're using.
 - **The animation is code.** Each move says where the hips, chest, hands and feet should go. The body moves toward that, and the arms and legs bend to reach, using each player's own bone lengths.
 - **A fair view for two.** Playing against a friend uses a side camera, with one team on the left and one on the right. The stick always goes the way it's pushed on the screen.
 - **Movement that flows.** Swings run on one smooth curve that is timed backwards from the moment the hand meets the ball, and every other move is pulled along like a spring.
+- **It hunts its own bugs.** `Tests` can play thousands of whole matches in every mode, with good, sloppy and random button presses, and press hundreds of thousands of random menu buttons. `dotnet run -c Release -- hunt 120` and `-- press 300` start the long versions.
 - **It films itself.** Run the finished game with `-tour <folder>` and it plays a match, measures its speed and saves pictures. Add `-places` to see only the courts, `-career` for the menu and the career, `-moves` for builds, serves and blockers, or `-sound` to record what the game sounds like. Tests are silent.
 - **Everything around the court is grown, not downloaded.** Palms, oaks and jungle trees come from a few rules, and a custom shader adds wind, sunlight through the leaves, footprints and waves.
 - **The computer plays by the same rules.** It presses the same buttons a person does, and its difficulty is how well it times them.
